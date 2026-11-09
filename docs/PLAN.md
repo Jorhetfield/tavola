@@ -177,7 +177,7 @@ The items are grouped by topic, not in work order: follow "Next up" above.
 - [x] Manual shopping list by category (release 0.1.1: tab, add sheet with a guessed category, tick, swipe to remove with Undo, "Remove ticked", add the ingredients of a recipe)
 - [ ] Shopping list redesign, Bring-style (decisions above), in 4 PRs:
   - [x] 1. Domain: catalog, history, Firestore repository and rules, fakes and tests (`checked` and `setChecked` stay until PR 2 replaces the screen; the `history` rules must be published by hand)
-  - [ ] 2. The grid of the tab: tiles with icon, collapsible categories, buy with a tap, edit with a long press, "Bought recently"
+  - [x] 2. The grid of the tab: tiles with icon, collapsible categories, buy with a tap, edit with a long press, "Bought recently" (images are the 128 px PNGs of Noto Emoji, not WebP; `checked` is no longer read or edited but is still written as false until the rules stop asking for it; the license notice is in `core/productimages/NOTICE.md` and still has to be shown in the app)
   - [ ] 3. The big add sheet: search, recent and catalog
   - [ ] 4. Add the ingredients of a week from the calendar
 - [ ] Recipe photos, recipe book carousel

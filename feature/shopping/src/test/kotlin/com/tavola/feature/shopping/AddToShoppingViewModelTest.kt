@@ -64,18 +64,6 @@ class AddToShoppingViewModelTest {
     }
 
     @Test
-    fun `an item that is already ticked off does not count as being on the list`() = runTest {
-        val repository = FakeShoppingRepository(listOf(ShoppingItem("1", "Sal", checked = true, createdAt = 1)))
-        viewModel(repository).uiState.test {
-            val state = awaitSuccess()
-
-            assertFalse(state.rows.single { row -> row.candidate.name == "Sal" }.onList)
-            assertEquals(3, state.selectedCount)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun `unpicking and picking a row changes what will be added`() = runTest {
         val viewModel = viewModel()
         viewModel.uiState.test {

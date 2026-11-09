@@ -3,12 +3,16 @@ package com.tavola.feature.shopping
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tavola.domain.model.ShoppingCategory
+import com.tavola.domain.model.ShoppingHistory
+import com.tavola.domain.model.ShoppingHistoryEntry
 import com.tavola.domain.model.ShoppingItem
 import com.tavola.domain.repository.ShoppingRepository
+import com.tavola.domain.time.NowProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,10 +24,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The shopping list tab: the items grouped by category, a quick add field, ticking, and removing with undo. */
+/**
+ * The shopping list tab: the items as tiles grouped by category, where a tap buys one and a long press edits it, "Bought recently"
+ * to add back what was bought by mistake, and the sheet that adds items.
+ */
 @HiltViewModel
-class ShoppingViewModel @Inject constructor(private val shoppingRepository: ShoppingRepository) : ViewModel() {
+class ShoppingViewModel @Inject constructor(private val shoppingRepository: ShoppingRepository, private val nowProvider: NowProvider) :
+    ViewModel() {
     private val draft = MutableStateFlow(AddItemDraft())
+    private val editing = MutableStateFlow<EditItemDraft?>(null)
+    private val collapsed = MutableStateFlow<Set<ShoppingCategory>>(emptySet())
     private val retryCount = MutableStateFlow(0)
     private val removedItems = MutableStateFlow<List<ShoppingItem>>(emptyList())
 
@@ -35,11 +45,26 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
             .catch { emit(null) }
     }
 
-    val uiState: StateFlow<ShoppingUiState> = combine(items, draft, removedItems) { all, typed, removed ->
+    /** The history, only to offer "Bought recently": if it cannot be read (its rules are not published yet, say) the list still works. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val history: Flow<List<ShoppingHistoryEntry>> = retryCount.flatMapLatest {
+        shoppingRepository.observeHistory().catch { emit(emptyList()) }
+    }
+
+    private val sheets = combine(draft, editing, removedItems) { typed, edited, removed -> Sheets(typed, edited, removed) }
+
+    val uiState: StateFlow<ShoppingUiState> = combine(items, history, collapsed, sheets) { all, bought, closed, open ->
         if (all == null) {
             ShoppingUiState.Error
         } else {
-            ShoppingUiState.Success(sections = all.groupedByCategory(), draft = typed, removedItems = removed)
+            ShoppingUiState.Success(
+                sections = all.groupedByCategory(),
+                recentlyBought = ShoppingHistory.recentlyBought(bought, all, nowProvider.nowMillis()),
+                collapsed = closed,
+                draft = open.draft,
+                editing = open.editing,
+                removedItems = open.removed,
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ShoppingUiState.Loading)
 
@@ -78,10 +103,12 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
         }
     }
 
-    fun onItemCheckedChange(itemId: String, checked: Boolean) {
+    /** A tap on a tile: the item is bought, so it leaves the list and shows up in "Bought recently". */
+    fun onItemBuy(itemId: String) {
+        val item = itemOf(itemId) ?: return
         viewModelScope.launch {
             try {
-                shoppingRepository.setChecked(itemId, checked)
+                shoppingRepository.buyItem(item)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -90,16 +117,60 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
         }
     }
 
-    fun onItemRemove(itemId: String) {
-        val item = currentItems().firstOrNull { shown -> shown.id == itemId } ?: return
-        remove(listOf(item))
+    /** A long press on a tile opens its edit sheet. */
+    fun onItemEdit(itemId: String) {
+        editing.value = itemOf(itemId)?.let { item -> EditItemDraft(item.id, item.name, item.quantity.orEmpty(), item.category) }
     }
 
-    /** Removes every ticked item, which is what is done after the shopping is done. */
-    fun onRemoveCheckedClick() {
-        val ticked = currentItems().filter { item -> item.checked }
-        if (ticked.isNotEmpty()) remove(ticked)
+    fun onEditQuantityChange(text: String) =
+        editing.update { edited -> edited?.copy(quantity = text.take(ShoppingItem.MAX_QUANTITY_LENGTH)) }
+
+    fun onEditCategoryPick(category: ShoppingCategory) = editing.update { edited -> edited?.copy(category = category) }
+
+    /** The edit sheet was closed without saving: what was typed is dropped. */
+    fun onEditDismiss() {
+        editing.value = null
     }
+
+    /** Saves the quantity and the category of the item being edited; if the item is gone meanwhile there is nothing to save. */
+    fun onEditSave() {
+        val edited = editing.value ?: return
+        editing.value = null
+        val item = itemOf(edited.itemId) ?: return
+        viewModelScope.launch {
+            try {
+                shoppingRepository.saveItem(item.copy(quantity = edited.quantity, category = edited.category))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Not saved, so the item stays as the list says.
+            }
+        }
+    }
+
+    /** Takes the item being edited off the list without buying it (it does not go to "Bought recently"), with Undo. */
+    fun onEditRemove() {
+        val edited = editing.value ?: return
+        editing.value = null
+        itemOf(edited.itemId)?.let { item -> remove(listOf(item)) }
+    }
+
+    /** Adds back something from "Bought recently", with the name and the category it had. */
+    fun onRecentAdd(entryId: String) {
+        val entry = (uiState.value as? ShoppingUiState.Success)?.recentlyBought?.firstOrNull { shown -> shown.id == entryId } ?: return
+        viewModelScope.launch {
+            try {
+                shoppingRepository.saveItem(ShoppingItem(id = "", name = entry.name, category = entry.category))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Not added, so it stays in "Bought recently".
+            }
+        }
+    }
+
+    fun onCategoryToggle(category: ShoppingCategory) =
+        collapsed.update { closed -> if (category in closed) closed - category else closed + category }
 
     /** Saving the items again brings them back with the same id and time. If that fails the notice comes back so Undo can be tried again. */
     fun onRemoveUndo() {
@@ -137,8 +208,13 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
         }
     }
 
+    private fun itemOf(itemId: String): ShoppingItem? = currentItems().firstOrNull { shown -> shown.id == itemId }
+
     private fun currentItems(): List<ShoppingItem> =
         (uiState.value as? ShoppingUiState.Success)?.sections?.flatMap { section -> section.items }.orEmpty()
+
+    /** What the sheets and notices on top of the list hold, together so the state combines fewer flows at once. */
+    private data class Sheets(val draft: AddItemDraft, val editing: EditItemDraft?, val removed: List<ShoppingItem>)
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

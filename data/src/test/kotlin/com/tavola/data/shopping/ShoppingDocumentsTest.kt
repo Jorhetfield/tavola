@@ -15,7 +15,6 @@ class ShoppingDocumentsTest {
         name = "Tomates",
         category = ShoppingCategory.FruitAndVegetables,
         quantity = "1 kg",
-        checked = true,
         createdAt = 1_700_000_000_000,
         addedBy = "user-marta",
     )

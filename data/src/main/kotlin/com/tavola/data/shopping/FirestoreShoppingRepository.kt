@@ -129,10 +129,6 @@ internal class FirestoreShoppingRepository @Inject constructor(
         }
     }
 
-    override suspend fun setChecked(id: String, checked: Boolean) = groupWrites.write { groupId ->
-        items(groupId).document(id).update(ShoppingFields.CHECKED, checked).await()
-    }
-
     override suspend fun removeItems(ids: List<String>) = groupWrites.write { groupId ->
         val collection = items(groupId)
         // A batch holds at most 500 writes.

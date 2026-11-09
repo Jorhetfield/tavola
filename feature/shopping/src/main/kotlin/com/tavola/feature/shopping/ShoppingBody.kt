@@ -4,47 +4,49 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.tavola.core.designsystem.motion.LocalPlayedEntrances
 import com.tavola.core.designsystem.motion.PlayedEntrances
 import com.tavola.core.designsystem.motion.staggeredEntrance
-import com.tavola.core.designsystem.shopping.ShoppingRowModel
+import com.tavola.core.designsystem.shopping.TavolaProductTile
 import com.tavola.core.designsystem.shopping.TavolaShoppingCategoryHeader
-import com.tavola.core.designsystem.shopping.TavolaShoppingRow
-import com.tavola.core.designsystem.swipe.TavolaSwipeToRemove
 import com.tavola.core.designsystem.theme.TavolaTheme
 
 private const val EMPTY_KEY = "empty"
-private const val REMOVE_CHECKED_KEY = "remove-checked"
+private const val RECENT_KEY = "recent"
+private val TileMinWidth = 80.dp
+private val FullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
-/** The items by category, or the empty state, and "Remove ticked" at the end. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * The items as a grid of tiles by category (a title that opens and closes each group, then its tiles), the empty state when there is
+ * nothing, and "Bought recently" at the end. It is [TileMinWidth] wide at least, so a phone gets four columns and a tablet more.
+ */
 @Composable
 internal fun ShoppingBody(state: ShoppingUiState.Success, actions: ShoppingActions, contentPadding: PaddingValues) {
     val spacing = TavolaTheme.spacing
-    val motion = MaterialTheme.motionScheme
-    val removeLabel = stringResource(R.string.shopping_remove)
-    // The cascade plays once per row (the shell keeps the set), so changing tab or coming back does not replay it.
+    // The cascade plays once per tile (the shell keeps the set), so changing tab or coming back does not replay it.
     val played = LocalPlayedEntrances.current ?: remember { PlayedEntrances() }
-    // How many rows come before each section, so the cascade runs through the whole list and not once per section.
-    val rowsBefore = remember(state.sections) { state.sections.runningFold(0) { count, section -> count + section.items.size } }
+    // How many tiles come before each section, so the cascade runs through the whole list and not once per section.
+    val tilesBefore = remember(state.sections) { state.sections.runningFold(0) { count, section -> count + section.items.size } }
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(TileMinWidth),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = spacing.lg,
@@ -52,62 +54,88 @@ internal fun ShoppingBody(state: ShoppingUiState.Success, actions: ShoppingActio
             top = contentPadding.calculateTopPadding() + spacing.sm,
             bottom = contentPadding.calculateBottomPadding(),
         ),
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         verticalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
         if (state.sections.isEmpty()) {
-            item(key = EMPTY_KEY) { ShoppingEmpty() }
+            item(key = EMPTY_KEY, span = FullWidth) { ShoppingEmpty() }
         }
         state.sections.forEachIndexed { sectionIndex, section ->
-            item(key = "header:${section.category.name}") {
-                TavolaShoppingCategoryHeader(
-                    label = stringResource(section.category.labelRes),
-                    icon = section.category.icon,
-                    count = section.items.size,
-                    modifier = Modifier
-                        .padding(top = spacing.md)
-                        .then(itemMotion()),
-                )
+            val expanded = section.category !in state.collapsed
+            item(key = "header:${section.category.name}", span = FullWidth) {
+                CategoryHeader(section, expanded, onToggleClick = { actions.onCategoryToggle(section.category) })
             }
-            itemsIndexed(section.items, key = { _, item -> item.id }) { indexInSection, item ->
-                val index = rowsBefore[sectionIndex] + indexInSection
-                TavolaSwipeToRemove(
-                    removeLabel = removeLabel,
-                    onRemove = { actions.onItemRemove(item.id) },
-                    modifier = Modifier
-                        .staggeredEntrance(key = "shopping:${item.id}", index = index, played = played)
-                        .then(itemMotion()),
-                ) {
-                    TavolaShoppingRow(
-                        model = ShoppingRowModel(item.id, item.name, item.quantity, item.checked),
-                        onCheckedChange = { checked -> actions.onItemCheckedChange(item.id, checked) },
-                    )
+            if (expanded) {
+                itemsIndexed(section.items, key = { _, item -> item.id }) { indexInSection, item ->
+                    TavolaProductTile(
+                        name = item.name,
+                        quantity = item.quantity,
+                        onClick = { actions.onItemBuy(item.id) },
+                        onLongClick = { actions.onItemEdit(item.id) },
+                        onClickLabel = stringResource(R.string.shopping_tile_buy),
+                        onLongClickLabel = stringResource(R.string.shopping_tile_edit),
+                        modifier = Modifier
+                            .staggeredEntrance(
+                                key = "shopping:${item.id}",
+                                index = tilesBefore[sectionIndex] + indexInSection,
+                                played = played,
+                            )
+                            .then(itemMotion()),
+                    ) {
+                        ProductIcon(item.name, item.category)
+                    }
                 }
             }
         }
-        if (state.checkedCount > 0) {
-            item(key = REMOVE_CHECKED_KEY) {
-                FilledTonalButton(
-                    onClick = actions.onRemoveCheckedClick,
-                    shapes = ButtonDefaults.shapes(),
+        if (state.recentlyBought.isNotEmpty()) {
+            item(key = RECENT_KEY, span = FullWidth) {
+                Text(
+                    text = stringResource(R.string.shopping_recent_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(top = spacing.md)
+                        .padding(top = spacing.md, start = spacing.xs)
+                        .semantics { heading() }
                         .then(itemMotion()),
+                )
+            }
+            items(state.recentlyBought, key = { entry -> "$RECENT_KEY:${entry.id}" }) { entry ->
+                TavolaProductTile(
+                    name = entry.name,
+                    onClick = { actions.onRecentAdd(entry.id) },
+                    onLongClick = null,
+                    muted = true,
+                    onClickLabel = stringResource(R.string.shopping_recent_add),
+                    modifier = itemMotion(),
                 ) {
-                    Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text(
-                        text = stringResource(R.string.shopping_remove_checked, state.checkedCount),
-                        modifier = Modifier.padding(start = spacing.sm),
-                    )
+                    ProductIcon(entry.name, entry.category)
                 }
             }
         }
     }
 }
 
-/** How an item of the list enters, leaves and moves: fade with the effects spring, placement with the spatial one. */
+/** The title of a category: how many items it holds, and a tap opens or closes it. */
+@Composable
+private fun LazyGridItemScope.CategoryHeader(section: ShoppingSection, expanded: Boolean, onToggleClick: () -> Unit) {
+    val label = stringResource(section.category.labelRes)
+    TavolaShoppingCategoryHeader(
+        label = label,
+        icon = section.category.icon,
+        count = section.items.size,
+        expanded = expanded,
+        onToggleClick = onToggleClick,
+        toggleLabel = stringResource(if (expanded) R.string.shopping_category_collapse else R.string.shopping_category_expand, label),
+        modifier = Modifier
+            .padding(top = TavolaTheme.spacing.md)
+            .then(itemMotion()),
+    )
+}
+
+/** How an item of the grid enters, leaves and moves: fade with the effects spring, placement with the spatial one. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LazyItemScope.itemMotion(): Modifier {
+private fun LazyGridItemScope.itemMotion(): Modifier {
     val motion = MaterialTheme.motionScheme
     return Modifier.animateItem(
         fadeInSpec = motion.defaultEffectsSpec(),

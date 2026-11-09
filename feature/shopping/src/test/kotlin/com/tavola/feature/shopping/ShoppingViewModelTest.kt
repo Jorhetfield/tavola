@@ -3,8 +3,10 @@ package com.tavola.feature.shopping
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import com.tavola.core.testing.fake.FakeShoppingRepository
+import com.tavola.core.testing.fake.FixedNowProvider
 import com.tavola.core.testing.rule.MainDispatcherExtension
 import com.tavola.domain.model.ShoppingCategory
+import com.tavola.domain.model.ShoppingHistoryEntry
 import com.tavola.domain.model.ShoppingItem
 import com.tavola.domain.repository.ShoppingRepository
 import kotlinx.coroutines.flow.Flow
@@ -22,9 +24,19 @@ class ShoppingViewModelTest {
 
     private val milk = ShoppingItem("milk", "Leche", ShoppingCategory.DairyAndEggs, createdAt = 1)
     private val tomatoes = ShoppingItem("tomatoes", "Tomates", ShoppingCategory.FruitAndVegetables, "1 kg", createdAt = 2)
-    private val peppers = ShoppingItem("peppers", "Pimientos", ShoppingCategory.FruitAndVegetables, checked = true, createdAt = 3)
+    private val peppers = ShoppingItem("peppers", "Pimientos", ShoppingCategory.FruitAndVegetables, createdAt = 3)
 
-    private fun viewModel(vararg items: ShoppingItem) = ShoppingViewModel(FakeShoppingRepository(items.toList()))
+    private val nowProvider = FixedNowProvider()
+
+    private fun viewModel(vararg items: ShoppingItem) = ShoppingViewModel(FakeShoppingRepository(items.toList()), nowProvider)
+
+    private fun viewModel(repository: ShoppingRepository) = ShoppingViewModel(repository, nowProvider)
+
+    /** Removes an item without buying it, the way the person does: long press on its tile, then "Remove without buying". */
+    private fun removeThroughEdit(viewModel: ShoppingViewModel, itemId: String) {
+        viewModel.onItemEdit(itemId)
+        viewModel.onEditRemove()
+    }
 
     private suspend fun ReceiveTurbine<ShoppingUiState>.awaitSuccess(
         until: (ShoppingUiState.Success) -> Boolean = { true },
@@ -51,7 +63,7 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `inside a category the ticked items come last`() = runTest {
+    fun `inside a category the items keep the order they were added in`() = runTest {
         viewModel(peppers, tomatoes).uiState.test {
             val state = awaitSuccess()
 
@@ -61,13 +73,9 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `it counts the items, the ticked ones and the ones still to buy`() = runTest {
+    fun `it counts the items on the list`() = runTest {
         viewModel(milk, tomatoes, peppers).uiState.test {
-            val state = awaitSuccess()
-
-            assertEquals(3, state.totalCount)
-            assertEquals(1, state.checkedCount)
-            assertEquals(2, state.pendingCount)
+            assertEquals(3, awaitSuccess().totalCount)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -235,16 +243,152 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `ticking and unticking an item changes it in the list`() = runTest {
+    fun `buying an item takes it off the list and shows it in bought recently`() = runTest {
+        val viewModel = viewModel(milk, tomatoes)
+        viewModel.uiState.test {
+            awaitSuccess()
+
+            viewModel.onItemBuy("milk")
+
+            val state = awaitSuccess { loaded -> loaded.recentlyBought.isNotEmpty() }
+            assertEquals(listOf("Tomates"), state.sections.flatMap { section -> section.items }.map { item -> item.name })
+            assertEquals(listOf("Leche"), state.recentlyBought.map { entry -> entry.name })
+            assertTrue(state.removedItems.isEmpty(), "buying is undone from bought recently, not with an Undo")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `adding back something bought recently puts it on the list again with its category`() = runTest {
+        val viewModel = viewModel(milk)
+        viewModel.uiState.test {
+            awaitSuccess()
+            viewModel.onItemBuy("milk")
+            val bought = awaitSuccess { state -> state.recentlyBought.isNotEmpty() }
+
+            viewModel.onRecentAdd(bought.recentlyBought.single().id)
+
+            val state = awaitSuccess { loaded -> loaded.totalCount == 1 && loaded.recentlyBought.isEmpty() }
+            assertEquals(ShoppingCategory.DairyAndEggs, state.sections.single().category)
+            assertEquals("Leche", state.sections.single().items.single().name)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `bought recently only has what was bought in the last day`() = runTest {
+        val day = 24 * 60 * 60 * 1000L
+        nowProvider.millis = 3 * day
+        val history = listOf(
+            ShoppingHistoryEntry("bread", "Pan", ShoppingCategory.Bakery, lastBoughtAt = 3 * day - day / 2),
+            ShoppingHistoryEntry("salt", "Sal", ShoppingCategory.Pantry, lastBoughtAt = 3 * day - 2 * day),
+        )
+        val viewModel = viewModel(FakeShoppingRepository(initialHistory = history))
+        viewModel.uiState.test {
+            assertEquals(listOf("Pan"), awaitSuccess().recentlyBought.map { entry -> entry.name })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a history that cannot be read does not break the list`() = runTest {
+        val repository = object : ShoppingRepository by FakeShoppingRepository(listOf(milk)) {
+            override fun observeHistory(): Flow<List<ShoppingHistoryEntry>> = flow { error("permission denied") }
+        }
+        viewModel(repository).uiState.test {
+            val state = awaitSuccess()
+
+            assertEquals(1, state.totalCount)
+            assertTrue(state.recentlyBought.isEmpty())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a long press opens the edit sheet with the item, and closing it drops what was typed`() = runTest {
+        val viewModel = viewModel(tomatoes)
+        viewModel.uiState.test {
+            awaitSuccess()
+
+            viewModel.onItemEdit("tomatoes")
+            assertEquals(
+                EditItemDraft("tomatoes", "Tomates", "1 kg", ShoppingCategory.FruitAndVegetables),
+                awaitSuccess { state -> state.editing != null }.editing,
+            )
+
+            viewModel.onEditQuantityChange("3 kg")
+            awaitSuccess { state -> state.editing?.quantity == "3 kg" }
+            viewModel.onEditDismiss()
+            val closed = awaitSuccess { state -> state.editing == null }
+            assertEquals("1 kg", closed.sections.single().items.single().quantity)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `saving the edit changes the quantity and the category and keeps the time the item was added`() = runTest {
+        val viewModel = viewModel(milk, tomatoes)
+        viewModel.uiState.test {
+            awaitSuccess()
+            viewModel.onItemEdit("milk")
+            awaitSuccess { state -> state.editing != null }
+            viewModel.onEditQuantityChange("  2 l ")
+            viewModel.onEditCategoryPick(ShoppingCategory.Drinks)
+            awaitSuccess { state -> state.editing?.category == ShoppingCategory.Drinks }
+
+            viewModel.onEditSave()
+
+            val state = awaitSuccess { loaded ->
+                loaded.editing == null && loaded.sections.any { section -> section.category == ShoppingCategory.Drinks }
+            }
+            val saved = state.sections.first { section -> section.category == ShoppingCategory.Drinks }.items.single()
+            assertEquals("milk", saved.id)
+            assertEquals("2 l", saved.quantity)
+            assertEquals(1L, saved.createdAt)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the quantity of the edit is cut to the longest one an item can have`() = runTest {
+        val viewModel = viewModel(milk)
+        viewModel.uiState.test {
+            awaitSuccess()
+            viewModel.onItemEdit("milk")
+            awaitSuccess { state -> state.editing != null }
+
+            viewModel.onEditQuantityChange("b".repeat(ShoppingItem.MAX_QUANTITY_LENGTH + 20))
+
+            val edited = awaitSuccess { state -> state.editing?.quantity?.isNotEmpty() == true }
+            assertEquals(ShoppingItem.MAX_QUANTITY_LENGTH, edited.editing?.quantity?.length)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `editing an item that is not on the list opens nothing`() = runTest {
         val viewModel = viewModel(milk)
         viewModel.uiState.test {
             awaitSuccess()
 
-            viewModel.onItemCheckedChange("milk", true)
-            assertEquals(1, awaitSuccess { state -> state.checkedCount == 1 }.checkedCount)
+            viewModel.onItemEdit("ghost")
 
-            viewModel.onItemCheckedChange("milk", false)
-            assertEquals(0, awaitSuccess { state -> state.checkedCount == 0 }.checkedCount)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a category can be collapsed and opened again`() = runTest {
+        val viewModel = viewModel(milk)
+        viewModel.uiState.test {
+            awaitSuccess()
+
+            viewModel.onCategoryToggle(ShoppingCategory.DairyAndEggs)
+            assertEquals(setOf(ShoppingCategory.DairyAndEggs), awaitSuccess { state -> state.collapsed.isNotEmpty() }.collapsed)
+
+            viewModel.onCategoryToggle(ShoppingCategory.DairyAndEggs)
+            assertTrue(awaitSuccess { state -> state.collapsed.isEmpty() }.collapsed.isEmpty())
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -255,7 +399,7 @@ class ShoppingViewModelTest {
         viewModel.uiState.test {
             awaitSuccess()
 
-            viewModel.onItemRemove("milk")
+            removeThroughEdit(viewModel, "milk")
 
             val state = awaitSuccess { loaded -> loaded.removedItems.isNotEmpty() }
             assertEquals(listOf(milk), state.removedItems)
@@ -269,7 +413,7 @@ class ShoppingViewModelTest {
         val viewModel = viewModel(milk, tomatoes)
         viewModel.uiState.test {
             awaitSuccess()
-            viewModel.onItemRemove("milk")
+            removeThroughEdit(viewModel, "milk")
             awaitSuccess { state -> state.removedItems.isNotEmpty() }
 
             viewModel.onRemoveUndo()
@@ -291,9 +435,9 @@ class ShoppingViewModelTest {
         viewModel.uiState.test {
             awaitSuccess()
 
-            viewModel.onItemRemove("milk")
+            removeThroughEdit(viewModel, "milk")
             awaitSuccess { state -> state.removedItems.size == 1 }
-            viewModel.onItemRemove("tomatoes")
+            removeThroughEdit(viewModel, "tomatoes")
             val state = awaitSuccess { loaded -> loaded.removedItems.size == 2 }
             assertEquals(setOf("milk", "tomatoes"), state.removedItems.map { item -> item.id }.toSet())
 
@@ -304,43 +448,11 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `removing the ticked items removes only those and undo brings them all back`() = runTest {
-        val extra = ShoppingItem("salt", "Sal", checked = true, createdAt = 4)
-        val viewModel = viewModel(milk, peppers, extra)
-        viewModel.uiState.test {
-            awaitSuccess()
-
-            viewModel.onRemoveCheckedClick()
-
-            val removed = awaitSuccess { state -> state.removedItems.isNotEmpty() }
-            assertEquals(setOf("peppers", "salt"), removed.removedItems.map { item -> item.id }.toSet())
-            assertEquals(1, removed.totalCount)
-
-            viewModel.onRemoveUndo()
-            assertEquals(3, awaitSuccess { state -> state.removedItems.isEmpty() && state.totalCount == 3 }.totalCount)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `removing the ticked items with nothing ticked does nothing`() = runTest {
-        val viewModel = viewModel(milk)
-        viewModel.uiState.test {
-            awaitSuccess()
-
-            viewModel.onRemoveCheckedClick()
-
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun `when the removed notice ends there is nothing left to undo`() = runTest {
         val viewModel = viewModel(milk)
         viewModel.uiState.test {
             awaitSuccess()
-            viewModel.onItemRemove("milk")
+            removeThroughEdit(viewModel, "milk")
             awaitSuccess { state -> state.removedItems.isNotEmpty() }
 
             viewModel.onRemovedShown()
@@ -359,7 +471,7 @@ class ShoppingViewModelTest {
                 emit(listOf(milk))
             }
         }
-        val viewModel = ShoppingViewModel(repository)
+        val viewModel = viewModel(repository)
         viewModel.uiState.test {
             while (awaitItem() !is ShoppingUiState.Error) Unit
 
@@ -371,13 +483,11 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `the subtitle counts what is left, says all done, and is empty for an empty list`() {
+    fun `the subtitle counts what is left and is empty for an empty list`() {
         val some = ShoppingUiState.Success(listOf(milk, peppers).groupedByCategory())
-        val all = ShoppingUiState.Success(listOf(peppers).groupedByCategory())
         val none = ShoppingUiState.Success(emptyList())
 
-        assertEquals("1 pendiente", subtitleOf(some, pending = "1 pendiente", allDone = "Todo"))
-        assertEquals("Todo", subtitleOf(all, pending = "0 pendientes", allDone = "Todo"))
-        assertEquals(null, subtitleOf(none, pending = "0 pendientes", allDone = "Todo"))
+        assertEquals("2 pendientes", subtitleOf(some, pending = "2 pendientes"))
+        assertEquals(null, subtitleOf(none, pending = "0 pendientes"))
     }
 }

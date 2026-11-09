@@ -63,10 +63,6 @@ class FakeShoppingRepository(initialItems: List<ShoppingItem> = emptyList(), ini
         }
     }
 
-    override suspend fun setChecked(id: String, checked: Boolean) {
-        items.update { stored -> stored.map { item -> if (item.id == id) item.copy(checked = checked) else item } }
-    }
-
     override suspend fun removeItems(ids: List<String>) {
         items.update { stored -> stored.filterNot { item -> item.id in ids } }
     }

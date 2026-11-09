@@ -5,7 +5,6 @@
         <item quantity="one">%d pendiente</item>
         <item quantity="other">%d pendientes</item>
     </plurals>
-    <string name="shopping_all_done">Todo en la cesta</string>
     <string name="shopping_add">Añadir</string>
     <string name="shopping_add_done">Listo</string>
     <string name="shopping_add_sheet_title">Añadir a la lista</string>
@@ -24,8 +23,15 @@
     <string name="shopping_category_drinks">Bebidas</string>
     <string name="shopping_category_household">Hogar</string>
     <string name="shopping_category_other">Otros</string>
-    <string name="shopping_remove">Quitar de la lista</string>
-    <string name="shopping_remove_checked">Quitar los marcados (%1$d)</string>
+    <string name="shopping_tile_buy">Marcar como comprado</string>
+    <string name="shopping_tile_edit">Editar</string>
+    <string name="shopping_category_collapse">Plegar %1$s</string>
+    <string name="shopping_category_expand">Desplegar %1$s</string>
+    <string name="shopping_recent_title">Comprado hace poco</string>
+    <string name="shopping_recent_add">Añadir otra vez</string>
+    <string name="shopping_edit_quantity_label">Cantidad o nota</string>
+    <string name="shopping_edit_save">Guardar</string>
+    <string name="shopping_edit_remove">Quitar sin comprar</string>
     <plurals name="shopping_removed">
         <item quantity="one">Artículo quitado</item>
         <item quantity="other">%d artículos quitados</item>

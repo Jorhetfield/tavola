@@ -29,7 +29,6 @@ data class ShoppingItem(
     val name: String,
     val category: ShoppingCategory = ShoppingCategory.Other,
     val quantity: String? = null,
-    val checked: Boolean = false,
     val createdAt: Long = 0,
     val addedBy: String? = null,
 ) {

@@ -40,23 +40,6 @@ class FakeShoppingRepositoryTest {
     }
 
     @Test
-    fun `setChecked ticks and unticks an item`() = runTest {
-        val repository = FakeShoppingRepository()
-        val id = repository.saveItem(ShoppingItem(id = "", name = "Huevos"))
-
-        repository.observeItems().test {
-            assertEquals(false, awaitItem().single().checked)
-
-            repository.setChecked(id, true)
-            assertTrue(awaitItem().single().checked)
-
-            repository.setChecked(id, false)
-            assertEquals(false, awaitItem().single().checked)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun `removeItems removes several at once and saving one back restores it in its place`() = runTest {
         val repository = FakeShoppingRepository()
         val milk = repository.saveItem(ShoppingItem(id = "", name = "Leche"))

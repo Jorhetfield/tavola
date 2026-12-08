@@ -35,6 +35,7 @@ import com.tavola.feature.recipes.MealPickerSheetContent
 import com.tavola.feature.recipes.RecipeDetailScreen
 import com.tavola.feature.recipes.RecipeEditorScreen
 import com.tavola.feature.recipes.RecipeListScreen
+import com.tavola.feature.recipes.WeekIngredientsSheetContent
 import com.tavola.feature.shopping.AddToShoppingSheetContent
 import com.tavola.feature.shopping.ShoppingScreen
 
@@ -98,6 +99,13 @@ fun TavolaNavigation(recipeToOpen: String? = null, onRecipeOpened: () -> Unit = 
                             onOpenGroup = { backStack.add(GroupRoute) },
                             mealPicker = { target, onClose ->
                                 MealPickerSheetContent(date = target.date, type = target.type, current = target.current, onClose = onClose)
+                            },
+                            weekShopping = { weekStart, onClose ->
+                                WeekIngredientsSheetContent(
+                                    weekStart = weekStart,
+                                    onClose = onClose,
+                                    addToShopping = { candidates, onAddClose -> AddToShoppingSheetContent(candidates, onAddClose) },
+                                )
                             },
                         )
                     }

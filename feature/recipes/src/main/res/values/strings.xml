@@ -100,4 +100,8 @@
     <string name="recipe_editor_error">No se ha podido abrir la receta</string>
     <string name="recipe_editor_retry">Reintentar</string>
     <string name="recipe_editor_save_failed">No se ha podido guardar la receta</string>
+    <string name="recipe_week_empty">No hay recetas planeadas para el resto de la semana. Añade alguna al calendario.</string>
+    <string name="recipe_week_error">No se han podido cargar las recetas de la semana</string>
+    <string name="recipe_week_retry">Reintentar</string>
+    <string name="recipe_week_close">Cerrar</string>
 </resources>

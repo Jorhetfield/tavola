@@ -6,6 +6,7 @@ import com.tavola.domain.model.ShoppingCategory
 import com.tavola.domain.model.ShoppingHistory
 import com.tavola.domain.model.ShoppingHistoryEntry
 import com.tavola.domain.model.ShoppingItem
+import com.tavola.domain.model.ShoppingNames
 import com.tavola.domain.repository.ShoppingRepository
 import com.tavola.domain.time.NowProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +32,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ShoppingViewModel @Inject constructor(private val shoppingRepository: ShoppingRepository, private val nowProvider: NowProvider) :
     ViewModel() {
-    private val draft = MutableStateFlow(AddItemDraft())
+    private val search = MutableStateFlow(AddSearch())
+    private val languageTag = MutableStateFlow(DEFAULT_LANGUAGE_TAG)
     private val editing = MutableStateFlow<EditItemDraft?>(null)
     private val collapsed = MutableStateFlow<Set<ShoppingCategory>>(emptySet())
     private val retryCount = MutableStateFlow(0)
@@ -51,7 +53,9 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
         shoppingRepository.observeHistory().catch { emit(emptyList()) }
     }
 
-    private val sheets = combine(draft, editing, removedItems) { typed, edited, removed -> Sheets(typed, edited, removed) }
+    private val sheets = combine(search, languageTag, editing, removedItems) { typed, language, edited, removed ->
+        Sheets(typed, language, edited, removed)
+    }
 
     val uiState: StateFlow<ShoppingUiState> = combine(items, history, collapsed, sheets) { all, bought, closed, open ->
         if (all == null) {
@@ -61,44 +65,75 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
                 sections = all.groupedByCategory(),
                 recentlyBought = ShoppingHistory.recentlyBought(bought, all, nowProvider.nowMillis()),
                 collapsed = closed,
-                draft = open.draft,
+                addSheet = AddSheetBuilder.build(open.search.query, open.search.addedName, open.languageTag, all, bought),
                 editing = open.editing,
                 removedItems = open.removed,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ShoppingUiState.Loading)
 
+    /** The language of the app, which decides the names the products of the catalog are shown and saved with. */
+    fun onLanguageChange(tag: String) {
+        languageTag.value = tag
+    }
+
     /** The text is cut to the longest name an item can have, so what is typed is always what is saved. Typing clears the "added" notice. */
-    fun onDraftNameChange(text: String) =
-        draft.update { typed -> typed.copy(name = text.take(ShoppingItem.MAX_NAME_LENGTH), addedName = null) }
-
-    fun onDraftQuantityChange(text: String) = draft.update { typed -> typed.copy(quantity = text.take(ShoppingItem.MAX_QUANTITY_LENGTH)) }
-
-    /** The person picked a category themselves, which wins over the one guessed from the name. */
-    fun onDraftCategoryPick(category: ShoppingCategory) = draft.update { typed -> typed.copy(pickedCategory = category) }
+    fun onSearchChange(text: String) {
+        search.value = AddSearch(query = text.take(ShoppingItem.MAX_NAME_LENGTH))
+    }
 
     /** The sheet that adds items was closed: what was typed is dropped, so the next time it opens it is empty. */
-    fun onAddSheetDismiss() = draft.update { AddItemDraft() }
+    fun onAddSheetDismiss() {
+        search.value = AddSearch()
+    }
 
     fun onRetryClick() = retryCount.update { count -> count + 1 }
 
     /**
-     * Adds what is typed to the list and empties the draft at once, so the next item can be typed (the sheet stays open); the
-     * category goes back to being guessed for each one, and [AddItemDraft.addedName] tells what was just added. If saving fails
-     * the draft comes back (unless something else was typed meanwhile).
+     * A tap on a tile of the sheet: a product that is not on the list is added (without a quantity, which is set by a long press on
+     * it), and one that is on the list is taken off it again, which is how a tap by mistake is undone. The sheet stays open.
      */
-    fun onAddClick() {
-        val typed = draft.value
-        val name = typed.name.trim()
-        if (name.isEmpty()) return
-        draft.value = AddItemDraft(addedName = name)
+    fun onAddTileClick(tileKey: String) {
+        val tile = (uiState.value as? ShoppingUiState.Success)?.addSheet?.tileOf(tileKey) ?: return
         viewModelScope.launch {
             try {
-                shoppingRepository.saveItem(ShoppingItem(id = "", name = name, category = typed.category, quantity = typed.quantity))
+                if (tile.itemId != null) {
+                    shoppingRepository.removeItems(listOf(tile.itemId))
+                } else {
+                    shoppingRepository.saveItem(ShoppingItem(id = "", name = tile.name, category = tile.category))
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                draft.update { current -> if (current.name.isEmpty()) typed else current }
+                // Not saved, so the tile stays as the list says.
+            }
+        }
+    }
+
+    /**
+     * Creates the product that was typed, with the quantity found in the text, and empties the search at once so the next one can be
+     * typed (the sheet stays open); [AddSheetState.addedName] tells what was just created. If the product is already on the list only
+     * its quantity is set, so it is never twice. If saving fails the text comes back (unless something else was typed meanwhile).
+     */
+    fun onCreateClick() {
+        val sheet = (uiState.value as? ShoppingUiState.Success)?.addSheet ?: return
+        val creation = sheet.creation ?: return
+        val typed = search.value
+        search.value = AddSearch(addedName = creation.name)
+        val existing = currentItems().firstOrNull { item -> ShoppingNames.same(item.name, creation.name) }
+        viewModelScope.launch {
+            try {
+                if (existing != null) {
+                    shoppingRepository.saveItem(existing.copy(quantity = creation.quantity ?: existing.quantity))
+                } else {
+                    shoppingRepository.saveItem(
+                        ShoppingItem(id = "", name = creation.name, category = creation.category, quantity = creation.quantity),
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                search.update { current -> if (current.query.isEmpty()) typed else current }
             }
         }
     }
@@ -214,9 +249,13 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
         (uiState.value as? ShoppingUiState.Success)?.sections?.flatMap { section -> section.items }.orEmpty()
 
     /** What the sheets and notices on top of the list hold, together so the state combines fewer flows at once. */
-    private data class Sheets(val draft: AddItemDraft, val editing: EditItemDraft?, val removed: List<ShoppingItem>)
+    private data class Sheets(val search: AddSearch, val languageTag: String, val editing: EditItemDraft?, val removed: List<ShoppingItem>)
+
+    /** What is typed in the add sheet, and the product that was just created from it until something new is typed. */
+    private data class AddSearch(val query: String = "", val addedName: String? = null)
 
     private companion object {
+        const val DEFAULT_LANGUAGE_TAG = "en"
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

@@ -89,106 +89,194 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `adding trims the name, empties the draft and says what was added`() = runTest {
+    fun `with nothing typed the sheet offers the catalog by category in the order of the categories`() = runTest {
+        viewModel().uiState.test {
+            val sheet = awaitSuccess().addSheet
+
+            assertEquals(false, sheet.isSearching)
+            assertEquals(ShoppingCategory.FruitAndVegetables, sheet.sections.first().category)
+            val shown = sheet.sections.map { section -> section.category }
+            assertEquals(ShoppingCategory.entries.filter { category -> category in shown }, shown)
+            assertTrue(sheet.recent.isEmpty())
+            assertEquals(null, sheet.creation)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `recent is the history of the group, the last used first and without what was forgotten`() = runTest {
+        val history = listOf(
+            ShoppingHistoryEntry("bread", "Pan", ShoppingCategory.Bakery, useCount = 1, lastUsedAt = 1),
+            ShoppingHistoryEntry("milk", "Leche", ShoppingCategory.DairyAndEggs, useCount = 1, lastUsedAt = 3),
+            ShoppingHistoryEntry("salt", "Sal", ShoppingCategory.Pantry, useCount = 1, lastUsedAt = 2, hidden = true),
+            ShoppingHistoryEntry("pollo-asado", "Pollo asado", ShoppingCategory.MeatAndFish, useCount = 1, lastUsedAt = 2),
+        )
+        val viewModel = viewModel(FakeShoppingRepository(initialHistory = history))
+        viewModel.onLanguageChange("es")
+        viewModel.uiState.test {
+            assertEquals(listOf("Leche", "Pollo asado", "Pan"), awaitSuccess().addSheet.recent.map { tile -> tile.name })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the products of the catalog are named in the language of the app`() = runTest {
         val viewModel = viewModel()
         viewModel.uiState.test {
             awaitSuccess()
 
-            viewModel.onDraftNameChange("  Pan de payés ")
-            awaitSuccess { state -> state.draft.name == "  Pan de payés " }
-            viewModel.onAddClick()
+            viewModel.onLanguageChange("es")
+            val spanish = awaitSuccess { state -> state.addSheet.tileOf("milk")?.name == "Leche" }
+            assertEquals("Leche", spanish.addSheet.tileOf("milk")?.name)
+
+            viewModel.onLanguageChange("en-GB")
+            assertEquals("Milk", awaitSuccess { state -> state.addSheet.tileOf("milk")?.name == "Milk" }.addSheet.tileOf("milk")?.name)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `tapping a tile adds the product without a quantity and the sheet marks it as on the list`() = runTest {
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            awaitSuccess()
+            viewModel.onLanguageChange("es")
+            awaitSuccess { state -> state.addSheet.tileOf("milk")?.name == "Leche" }
+
+            viewModel.onAddTileClick("milk")
 
             val state = awaitSuccess { loaded -> loaded.totalCount == 1 }
-            assertEquals("Pan de payés", state.sections.single().items.single().name)
-            assertEquals("", state.draft.name)
-            assertEquals("Pan de payés", state.draft.addedName)
+            val added = state.sections.single().items.single()
+            assertEquals("Leche", added.name)
+            assertEquals(ShoppingCategory.DairyAndEggs, added.category)
+            assertEquals(null, added.quantity)
+            assertEquals(added.id, state.addSheet.tileOf("milk")?.itemId)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `the category is guessed from the name when none was picked`() = runTest {
-        val viewModel = viewModel()
+    fun `tapping a tile that is on the list takes it off without buying it`() = runTest {
+        val viewModel = viewModel(milk)
         viewModel.uiState.test {
-            awaitSuccess()
+            awaitSuccess { state -> state.addSheet.tileOf("milk")?.onList == true }
 
-            viewModel.onDraftNameChange("Leche")
-            val typed = awaitSuccess { state -> state.draft.name == "Leche" }
-            assertEquals(ShoppingCategory.DairyAndEggs, typed.draft.category)
-            assertTrue(typed.draft.isSuggested)
+            viewModel.onAddTileClick("milk")
 
-            viewModel.onAddClick()
-            val added = awaitSuccess { loaded -> loaded.totalCount == 1 }
-            assertEquals(ShoppingCategory.DairyAndEggs, added.sections.single().category)
+            val state = awaitSuccess { loaded -> loaded.totalCount == 0 }
+            assertTrue(state.recentlyBought.isEmpty(), "taking it off is not buying it")
+            assertEquals(false, state.addSheet.tileOf("milk")?.onList)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `a name that is not known goes to other and is not marked as suggested`() = runTest {
-        val viewModel = viewModel()
-        viewModel.uiState.test {
-            awaitSuccess()
+    fun `a product written another way is still marked as on the list`() = runTest {
+        viewModel(tomatoes).uiState.test {
+            val sheet = awaitSuccess().addSheet
 
-            viewModel.onDraftNameChange("Cosa rara")
-
-            val typed = awaitSuccess { state -> state.draft.name == "Cosa rara" }
-            assertEquals(ShoppingCategory.Other, typed.draft.category)
-            assertEquals(false, typed.draft.isSuggested)
+            assertEquals("tomatoes", sheet.tileOf("tomato")?.itemId)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `a picked category wins over the guess and is forgotten once the item is added`() = runTest {
-        val viewModel = viewModel()
+    fun `typing filters the tiles, the group history first and then the catalog`() = runTest {
+        val history = listOf(ShoppingHistoryEntry("pollo-asado", "Pollo asado", ShoppingCategory.MeatAndFish, useCount = 1, lastUsedAt = 1))
+        val viewModel = viewModel(FakeShoppingRepository(initialHistory = history))
         viewModel.uiState.test {
             awaitSuccess()
+            viewModel.onLanguageChange("es")
 
-            viewModel.onDraftNameChange("Leche")
-            viewModel.onDraftCategoryPick(ShoppingCategory.Household)
-            val picked = awaitSuccess { state -> state.draft.pickedCategory != null }
-            assertEquals(ShoppingCategory.Household, picked.draft.category)
-            assertEquals(false, picked.draft.isSuggested)
+            viewModel.onSearchChange("poll")
 
-            viewModel.onAddClick()
-            val added = awaitSuccess { loaded -> loaded.totalCount == 1 }
-            assertEquals(ShoppingCategory.Household, added.sections.single().category)
-            assertEquals(null, added.draft.pickedCategory)
+            val sheet = awaitSuccess { state -> state.addSheet.isSearching && state.addSheet.results.isNotEmpty() }.addSheet
+            assertEquals("Pollo asado", sheet.results.first().name)
+            assertTrue(sheet.results.any { tile -> tile.key == "chicken" })
+            assertTrue(sheet.recent.isEmpty() && sheet.sections.isEmpty(), "the catalog is only shown when nothing is typed")
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `the quantity is saved with the item and trimmed`() = runTest {
+    fun `typing something new offers to create it with the quantity found and the category guessed`() = runTest {
         val viewModel = viewModel()
         viewModel.uiState.test {
             awaitSuccess()
 
-            viewModel.onDraftNameChange("Tomates")
-            viewModel.onDraftQuantityChange(" 2 kg ")
-            awaitSuccess { state -> state.draft.quantity == " 2 kg " }
-            viewModel.onAddClick()
+            viewModel.onSearchChange("Cosa rara 2 kg")
+            val rare = awaitSuccess { state -> state.addSheet.creation != null }.addSheet.creation
+            assertEquals(AddCreation("Cosa rara", "2 kg", ShoppingCategory.Other), rare)
+
+            viewModel.onSearchChange("Detergente")
+            val detergent = awaitSuccess { state -> state.addSheet.creation?.name == "Detergente" }.addSheet.creation
+            assertEquals(ShoppingCategory.Household, detergent?.category)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `nothing is offered to create when a tile is exactly what was typed`() = runTest {
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            awaitSuccess()
+            viewModel.onLanguageChange("es")
+
+            viewModel.onSearchChange("leche")
+
+            val sheet = awaitSuccess { state -> state.addSheet.isSearching && state.addSheet.results.isNotEmpty() }.addSheet
+            assertEquals("Leche", sheet.results.first().name)
+            assertEquals(null, sheet.creation)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `creating adds the product with its quantity, empties the search and says what was added`() = runTest {
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            awaitSuccess()
+            viewModel.onSearchChange("  Pan de payés 1 ud ")
+            awaitSuccess { state -> state.addSheet.creation != null }
+
+            viewModel.onCreateClick()
 
             val state = awaitSuccess { loaded -> loaded.totalCount == 1 }
-            assertEquals("2 kg", state.sections.single().items.single().quantity)
-            assertEquals("", state.draft.quantity)
+            val created = state.sections.single().items.single()
+            assertEquals("Pan de payés", created.name)
+            assertEquals("1 ud", created.quantity)
+            assertEquals("", state.addSheet.query)
+            assertEquals("Pan de payés", state.addSheet.addedName)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `adding with a blank name does nothing`() = runTest {
+    fun `creating something that is already on the list only sets its quantity`() = runTest {
+        val viewModel = viewModel(milk)
+        viewModel.uiState.test {
+            awaitSuccess()
+            viewModel.onSearchChange("Leche 2 l")
+            awaitSuccess { state -> state.addSheet.creation != null }
+
+            viewModel.onCreateClick()
+
+            val state = awaitSuccess { loaded -> loaded.sections.singleOrNull()?.items?.singleOrNull()?.quantity == "2 l" }
+            assertEquals(1, state.totalCount)
+            assertEquals("milk", state.sections.single().items.single().id)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `creating with nothing to create does nothing`() = runTest {
         val viewModel = viewModel()
         viewModel.uiState.test {
             awaitSuccess()
 
-            viewModel.onDraftNameChange("   ")
-            viewModel.onAddClick()
+            viewModel.onCreateClick()
 
-            val state = awaitSuccess { loaded -> loaded.draft.name == "   " }
-            assertEquals(0, state.totalCount)
-            assertEquals(false, state.draft.canAdd)
+            expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -198,13 +286,14 @@ class ShoppingViewModelTest {
         val viewModel = viewModel()
         viewModel.uiState.test {
             awaitSuccess()
-            viewModel.onDraftNameChange("Pan")
-            viewModel.onAddClick()
-            awaitSuccess { state -> state.draft.addedName == "Pan" }
+            viewModel.onSearchChange("Cosa rara")
+            awaitSuccess { state -> state.addSheet.creation != null }
+            viewModel.onCreateClick()
+            awaitSuccess { state -> state.addSheet.addedName == "Cosa rara" }
 
-            viewModel.onDraftNameChange("L")
+            viewModel.onSearchChange("L")
 
-            assertEquals(null, awaitSuccess { state -> state.draft.name == "L" }.draft.addedName)
+            assertEquals(null, awaitSuccess { state -> state.addSheet.query == "L" }.addSheet.addedName)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -214,30 +303,25 @@ class ShoppingViewModelTest {
         val viewModel = viewModel()
         viewModel.uiState.test {
             awaitSuccess()
-            viewModel.onDraftNameChange("Leche")
-            viewModel.onDraftQuantityChange("2")
-            viewModel.onDraftCategoryPick(ShoppingCategory.Drinks)
-            awaitSuccess { state -> state.draft.pickedCategory != null && state.draft.quantity == "2" }
+            viewModel.onSearchChange("Leche")
+            awaitSuccess { state -> state.addSheet.isSearching }
 
             viewModel.onAddSheetDismiss()
 
-            assertEquals(AddItemDraft(), awaitSuccess { state -> state.draft.name.isEmpty() }.draft)
+            assertEquals("", awaitSuccess { state -> !state.addSheet.isSearching }.addSheet.query)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `a name and a quantity longer than an item can have are cut as they are typed`() = runTest {
+    fun `what is typed is cut to the longest name an item can have`() = runTest {
         val viewModel = viewModel()
         viewModel.uiState.test {
             awaitSuccess()
 
-            viewModel.onDraftNameChange("a".repeat(ShoppingItem.MAX_NAME_LENGTH + 20))
-            viewModel.onDraftQuantityChange("b".repeat(ShoppingItem.MAX_QUANTITY_LENGTH + 20))
+            viewModel.onSearchChange("a".repeat(ShoppingItem.MAX_NAME_LENGTH + 20))
 
-            val state = awaitSuccess { loaded -> loaded.draft.name.isNotEmpty() && loaded.draft.quantity.isNotEmpty() }
-            assertEquals(ShoppingItem.MAX_NAME_LENGTH, state.draft.name.length)
-            assertEquals(ShoppingItem.MAX_QUANTITY_LENGTH, state.draft.quantity.length)
+            assertEquals(ShoppingItem.MAX_NAME_LENGTH, awaitSuccess { state -> state.addSheet.isSearching }.addSheet.query.length)
             cancelAndIgnoreRemainingEvents()
         }
     }

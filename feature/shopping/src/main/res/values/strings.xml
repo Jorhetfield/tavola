@@ -5,15 +5,15 @@
         <item quantity="one">%d pendiente</item>
         <item quantity="other">%d pendientes</item>
     </plurals>
-    <string name="shopping_add">Añadir</string>
     <string name="shopping_add_done">Listo</string>
     <string name="shopping_add_sheet_title">Añadir a la lista</string>
-    <string name="shopping_add_name_label">¿Qué falta?</string>
-    <string name="shopping_add_quantity_label">Cantidad (opcional)</string>
-    <string name="shopping_add_category_label">Categoría</string>
-    <string name="shopping_add_category_change">Cambiar categoría</string>
-    <string name="shopping_add_suggested">Sugerida</string>
     <string name="shopping_add_added">Añadido: %1$s</string>
+    <string name="shopping_add_search_label">Buscar o añadir</string>
+    <string name="shopping_add_recent_title">Recientes</string>
+    <string name="shopping_add_create">Añadir «%1$s»</string>
+    <string name="shopping_add_create_quantity">Cantidad: %1$s</string>
+    <string name="shopping_add_tile_add">Añadir a la lista</string>
+    <string name="shopping_add_tile_remove">Quitar de la lista</string>
     <string name="shopping_category_fruit_and_vegetables">Frutas y verduras</string>
     <string name="shopping_category_meat_and_fish">Carne y pescado</string>
     <string name="shopping_category_dairy_and_eggs">Lácteos y huevos</string>

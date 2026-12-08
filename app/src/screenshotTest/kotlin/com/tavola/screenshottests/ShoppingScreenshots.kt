@@ -3,6 +3,7 @@ package com.tavola.screenshottests
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,10 @@ import com.tavola.domain.model.ShoppingCandidate
 import com.tavola.domain.model.ShoppingCategory
 import com.tavola.domain.model.ShoppingHistoryEntry
 import com.tavola.domain.model.ShoppingItem
-import com.tavola.feature.shopping.AddItemDraft
+import com.tavola.feature.shopping.AddCreation
+import com.tavola.feature.shopping.AddSection
+import com.tavola.feature.shopping.AddSheetState
+import com.tavola.feature.shopping.AddTile
 import com.tavola.feature.shopping.AddToShoppingActions
 import com.tavola.feature.shopping.AddToShoppingContent
 import com.tavola.feature.shopping.AddToShoppingRow
@@ -130,36 +134,64 @@ private fun SheetSurface(sheetHeight: Dp = 720.dp, content: @Composable () -> Un
     }
 }
 
+private val sheetRecent = listOf(
+    AddTile("milk", "Leche", ShoppingCategory.DairyAndEggs, itemId = "milk-item"),
+    AddTile("bread", "Pan", ShoppingCategory.Bakery),
+    AddTile("pollo-asado", "Pollo asado", ShoppingCategory.MeatAndFish),
+)
+
+private val sheetSections = listOf(
+    AddSection(
+        ShoppingCategory.FruitAndVegetables,
+        listOf(
+            AddTile("tomato", "Tomate", ShoppingCategory.FruitAndVegetables, itemId = "tomato-item"),
+            AddTile("lemon", "Limón", ShoppingCategory.FruitAndVegetables),
+            AddTile("pepper", "Pimiento", ShoppingCategory.FruitAndVegetables),
+            AddTile("olive-oil", "Aceite de oliva virgen extra", ShoppingCategory.Pantry),
+        ),
+    ),
+    AddSection(
+        ShoppingCategory.MeatAndFish,
+        listOf(AddTile("chicken", "Pollo", ShoppingCategory.MeatAndFish), AddTile("hake", "Merluza", ShoppingCategory.MeatAndFish)),
+    ),
+)
+
 @Composable
-private fun AddSheet(draft: AddItemDraft, categoriesOpen: Boolean = false, sheetHeight: Dp = 720.dp) {
-    SheetSurface(sheetHeight) {
-        ShoppingAddSheetContent(draft, ShoppingActions(), onDone = {}, startWithCategoriesOpen = categoriesOpen)
-    }
+private fun AddSheet(sheet: AddSheetState, sheetHeight: Dp = 720.dp) {
+    SheetSurface(sheetHeight) { ShoppingAddSheetContent(sheet, ShoppingActions(), onDone = {}, modifier = Modifier.fillMaxSize()) }
 }
 
-/** The sheet with a name whose category is guessed. */
+/** The sheet with nothing typed: "Recent" and the catalog by category, with a mark on what is already on the list. */
 @PreviewTest
 @TavolaPreviews
 @Composable
-fun ShoppingAddSheetScreenshot() = AddSheet(AddItemDraft(name = "Leche", quantity = "2 l"))
+fun ShoppingAddSheetScreenshot() = AddSheet(AddSheetState(recent = sheetRecent, sections = sheetSections))
 
-/** The sheet with the grid of categories open and one picked by hand. */
+/** The sheet with something new typed: the first option creates it, with the quantity found in the text. */
 @PreviewTest
 @TavolaPreviews
 @Composable
-fun ShoppingAddSheetCategoriesScreenshot() =
-    AddSheet(AddItemDraft(name = "Detergente", pickedCategory = ShoppingCategory.Household), categoriesOpen = true)
+fun ShoppingAddSheetSearchScreenshot() = AddSheet(
+    AddSheetState(
+        query = "Pollo 1 kg",
+        results = listOf(
+            AddTile("chicken", "Pollo", ShoppingCategory.MeatAndFish),
+            AddTile("pollo-asado", "Pollo asado", ShoppingCategory.MeatAndFish),
+        ),
+        creation = AddCreation("Pollo", "1 kg", ShoppingCategory.MeatAndFish),
+    ),
+)
 
-/** The sheet right after adding an item, ready for the next one. */
+/** The sheet right after creating a product, ready for the next one. */
 @PreviewTest
 @TavolaPreviews
 @Composable
-fun ShoppingAddSheetAddedScreenshot() = AddSheet(AddItemDraft(addedName = "Leche"))
+fun ShoppingAddSheetAddedScreenshot() = AddSheet(AddSheetState(addedName = "Leche", recent = sheetRecent, sections = sheetSections))
 
 @PreviewTest
 @TavolaFontScalePreviews
 @Composable
-fun ShoppingAddSheetFontScaleScreenshot() = AddSheet(AddItemDraft(name = "Leche", quantity = "2 l"))
+fun ShoppingAddSheetFontScaleScreenshot() = AddSheet(AddSheetState(recent = sheetRecent, sections = sheetSections))
 
 @Composable
 private fun EditSheet(draft: EditItemDraft, sheetHeight: Dp = 720.dp) {
@@ -204,18 +236,14 @@ fun ShoppingComponentsScreenshot() {
                 TavolaProductTile("Pan", onClick = {}, onLongClick = null, modifier = Modifier.weight(1f), muted = true) {
                     Icon(Icons.Rounded.Eco, contentDescription = null)
                 }
+                TavolaProductTile("Leche", onClick = {}, onLongClick = null, modifier = Modifier.weight(1f), selected = true) {
+                    Icon(Icons.Rounded.Eco, contentDescription = null)
+                }
             }
             TavolaShoppingCategoryHeader("Carne y pescado", Icons.Rounded.SetMeal, count = 1, expanded = false, onToggleClick = {})
         }
     }
 }
-
-/** The grid of categories at large text, where it goes down to two columns so that no name is cut. */
-@PreviewTest
-@TavolaFontScalePreviews
-@Composable
-fun ShoppingAddSheetCategoriesFontScaleScreenshot() =
-    AddSheet(AddItemDraft(name = "Detergente", pickedCategory = ShoppingCategory.Household), categoriesOpen = true, sheetHeight = 1600.dp)
 
 private val offered = listOf(
     ShoppingCandidate("Arroz bomba", "400 g"),

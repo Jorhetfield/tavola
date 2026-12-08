@@ -5,15 +5,15 @@
         <item quantity="one">%d to buy</item>
         <item quantity="other">%d to buy</item>
     </plurals>
-    <string name="shopping_add">Add</string>
     <string name="shopping_add_done">Done</string>
     <string name="shopping_add_sheet_title">Add to the list</string>
-    <string name="shopping_add_name_label">What are you missing?</string>
-    <string name="shopping_add_quantity_label">Quantity (optional)</string>
-    <string name="shopping_add_category_label">Category</string>
-    <string name="shopping_add_category_change">Change category</string>
-    <string name="shopping_add_suggested">Suggested</string>
     <string name="shopping_add_added">Added: %1$s</string>
+    <string name="shopping_add_search_label">Search or add</string>
+    <string name="shopping_add_recent_title">Recent</string>
+    <string name="shopping_add_create">Add “%1$s”</string>
+    <string name="shopping_add_create_quantity">Quantity: %1$s</string>
+    <string name="shopping_add_tile_add">Add to the list</string>
+    <string name="shopping_add_tile_remove">Remove from the list</string>
     <string name="shopping_category_fruit_and_vegetables">Fruit and vegetables</string>
     <string name="shopping_category_meat_and_fish">Meat and fish</string>
     <string name="shopping_category_dairy_and_eggs">Dairy and eggs</string>

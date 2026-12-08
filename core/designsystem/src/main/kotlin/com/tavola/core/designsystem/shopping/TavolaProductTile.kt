@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -42,6 +43,8 @@ import com.tavola.core.designsystem.theme.TavolaTheme
 
 private val TileMinHeight = 96.dp
 private val IconSize = 44.dp
+private val BadgeSize = 18.dp
+private val BadgePadding = 2.dp
 private const val PRESSED_SCALE = 0.94f
 private const val MUTED_CONTENT_ALPHA = 0.7f
 
@@ -49,7 +52,8 @@ private const val MUTED_CONTENT_ALPHA = 0.7f
  * A product of the shopping list as a tile: its picture ([icon], drawn in a square of a fixed size), the [name] under it and, when
  * there is one, the [quantity] ("2 kg") as a small pill on the corner of the picture. A tap is [onClick] and a long press is
  * [onLongClick] (with a buzz); the tile shrinks a little while pressed. A [muted] tile is calmer (a lower surface and softer
- * content), for what is not on the list but can be added again.
+ * content), for what is not on the list but can be added again. A [selected] tile is tinted and carries a check mark, for a product
+ * that is already on the list when the tiles are there to be added.
  *
  * The picture is a slot so this module does not need to know where images come from: the caller draws an image, or an [Icon] on a
  * tinted circle for a product that has none.
@@ -63,6 +67,7 @@ fun TavolaProductTile(
     modifier: Modifier = Modifier,
     quantity: String? = null,
     muted: Boolean = false,
+    selected: Boolean = false,
     onClickLabel: String? = null,
     onLongClickLabel: String? = null,
     icon: @Composable () -> Unit,
@@ -76,7 +81,11 @@ fun TavolaProductTile(
 
     val scale by animateFloatAsState(if (pressed) PRESSED_SCALE else 1f, motion.fastSpatialSpec(), label = "productTileScale")
     val container by animateColorAsState(
-        if (muted) scheme.surfaceContainerLow else scheme.surfaceContainerHigh,
+        when {
+            selected -> scheme.primaryContainer
+            muted -> scheme.surfaceContainerLow
+            else -> scheme.surfaceContainerHigh
+        },
         motion.defaultEffectsSpec(),
         label = "productTileContainer",
     )
@@ -105,7 +114,7 @@ fun TavolaProductTile(
             ),
         shape = MaterialTheme.shapes.medium,
         color = container,
-        contentColor = scheme.onSurface,
+        contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
     ) {
         Column(
             modifier = Modifier
@@ -118,6 +127,7 @@ fun TavolaProductTile(
             Box(modifier = Modifier.size(IconSize), contentAlignment = Alignment.Center) {
                 icon()
                 if (quantity != null) QuantityPill(quantity, modifier = Modifier.align(Alignment.TopEnd))
+                if (selected) SelectedBadge(modifier = Modifier.align(Alignment.TopEnd))
             }
             Text(
                 text = name,
@@ -129,6 +139,22 @@ fun TavolaProductTile(
             )
         }
     }
+}
+
+/** The check mark of a selected tile, on the corner of the picture where the quantity would be. */
+@Composable
+private fun SelectedBadge(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Icon(
+        imageVector = Icons.Rounded.Check,
+        contentDescription = null,
+        tint = scheme.onPrimary,
+        modifier = modifier
+            .size(BadgeSize)
+            .clip(CircleShape)
+            .background(scheme.primary)
+            .padding(BadgePadding),
+    )
 }
 
 /** The quantity on the corner of the picture: a small pill that sticks out a little over the edge. */
@@ -165,6 +191,9 @@ private fun TavolaProductTilePreview() {
                 Icon(Icons.Rounded.Inventory2, contentDescription = null)
             }
             TavolaProductTile("Pan", onClick = {}, onLongClick = null, modifier = Modifier.weight(1f), muted = true) {
+                Icon(Icons.Rounded.Eco, contentDescription = null)
+            }
+            TavolaProductTile("Leche", onClick = {}, onLongClick = null, modifier = Modifier.weight(1f), selected = true) {
                 Icon(Icons.Rounded.Eco, contentDescription = null)
             }
         }

@@ -4,10 +4,9 @@ import com.tavola.domain.model.ShoppingCategory
 
 /** Everything the shopping list can ask of its ViewModel. Does nothing by default (previews and screenshots). */
 data class ShoppingActions(
-    val onDraftNameChange: (text: String) -> Unit = {},
-    val onDraftQuantityChange: (text: String) -> Unit = {},
-    val onDraftCategoryPick: (category: ShoppingCategory) -> Unit = {},
-    val onAddClick: () -> Unit = {},
+    val onSearchChange: (text: String) -> Unit = {},
+    val onAddTileClick: (tileKey: String) -> Unit = {},
+    val onCreateClick: () -> Unit = {},
     val onAddSheetDismiss: () -> Unit = {},
     val onItemBuy: (itemId: String) -> Unit = {},
     val onItemEdit: (itemId: String) -> Unit = {},

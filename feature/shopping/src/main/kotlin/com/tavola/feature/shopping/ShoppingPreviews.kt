@@ -1,11 +1,13 @@
 package com.tavola.feature.shopping
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.tavola.core.designsystem.preview.TavolaPreviews
 import com.tavola.core.designsystem.preview.TavolaScreenPreviews
 import com.tavola.core.designsystem.theme.TavolaTheme
@@ -53,7 +55,26 @@ private fun ShoppingAddSheetPreview() {
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0f), bottomEnd = CornerSize(0f)),
         ) {
-            ShoppingAddSheetContent(AddItemDraft(name = "Leche", quantity = "2 l"), ShoppingActions(), onDone = {})
+            ShoppingAddSheetContent(
+                AddSheetState(
+                    recent = listOf(
+                        AddTile("milk", "Leche", ShoppingCategory.DairyAndEggs, itemId = "milk"),
+                        AddTile("bread", "Pan", ShoppingCategory.Bakery),
+                    ),
+                    sections = listOf(
+                        AddSection(
+                            ShoppingCategory.FruitAndVegetables,
+                            listOf(
+                                AddTile("tomato", "Tomate", ShoppingCategory.FruitAndVegetables),
+                                AddTile("lemon", "Limón", ShoppingCategory.FruitAndVegetables),
+                            ),
+                        ),
+                    ),
+                ),
+                ShoppingActions(),
+                onDone = {},
+                modifier = Modifier.height(480.dp),
+            )
         }
     }
 }

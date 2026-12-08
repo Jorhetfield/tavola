@@ -38,9 +38,6 @@ interface ShoppingRepository {
      */
     suspend fun forgetHistoryEntry(entry: ShoppingHistoryEntry)
 
-    /** Ticks or unticks the item [id]; does nothing if it does not exist. */
-    suspend fun setChecked(id: String, checked: Boolean)
-
     /** Removes the items [ids] in one go; the ones that do not exist are ignored. */
     suspend fun removeItems(ids: List<String>)
 }

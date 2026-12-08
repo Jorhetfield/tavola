@@ -38,7 +38,7 @@ class ShoppingItemTest {
 
     @Test
     fun `the other fields are left as they were`() {
-        val item = ShoppingItem("id", "Pan", ShoppingCategory.Bakery, "1", checked = true, createdAt = 7, addedBy = "marta")
+        val item = ShoppingItem("id", "Pan", ShoppingCategory.Bakery, "1", createdAt = 7, addedBy = "marta")
 
         assertEquals(item, item.normalized())
     }

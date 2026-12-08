@@ -38,5 +38,16 @@ object ShoppingNames {
         return left == right || PLURAL_ENDINGS.any { ending -> left + ending == right || right + ending == left }
     }
 
+    /**
+     * Whether every word of [query] starts a word of [name], ignoring case and accents: "pol as" finds "Pollo asado".
+     * A blank query matches nothing.
+     */
+    fun matches(name: String, query: String): Boolean {
+        val queryWords = words(query)
+        if (queryWords.isEmpty()) return false
+        val nameWords = words(name)
+        return queryWords.all { queryWord -> nameWords.any { nameWord -> nameWord.startsWith(queryWord) } }
+    }
+
     private val PLURAL_ENDINGS = listOf("s", "es")
 }

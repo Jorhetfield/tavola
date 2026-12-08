@@ -44,6 +44,16 @@ class ShoppingNamesTest {
     }
 
     @Test
+    fun `a query matches a name when every typed word starts one of its words`() {
+        assertTrue(ShoppingNames.matches("Pollo asado", "pol as"))
+        assertTrue(ShoppingNames.matches("Limón", "LIM"))
+        assertTrue(ShoppingNames.matches("Aceite de oliva", "oliva aceite"))
+        assertFalse(ShoppingNames.matches("Pollo asado", "asado pan"))
+        assertFalse(ShoppingNames.matches("Pollo", ""))
+        assertFalse(ShoppingNames.matches("Pollo", "!!"))
+    }
+
+    @Test
     fun `the words of a text come without accents, case or punctuation`() {
         assertEquals(listOf("pan", "de", "payes"), ShoppingNames.words("  Pan, de PAYÉS! "))
     }

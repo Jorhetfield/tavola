@@ -9,6 +9,9 @@ import java.util.Date
 // adding at once never overwrite each other. The security rules in `firestore.rules` depend on these names and shapes.
 //
 //   { name, category, quantity?, checked, createdAt (a Firestore timestamp), addedBy? }
+//
+// `checked` is retired: buying an item deletes it, so nothing ticks it any more. It is still written (always false) because the
+// published rules ask for it; once they stop asking, it can go. It is never read.
 
 internal object ShoppingFields {
     const val NAME = "name"
@@ -35,13 +38,13 @@ internal fun ShoppingItem.toDocument(addedBy: String?, createdAtValue: Any = Tim
     put(ShoppingFields.NAME, name)
     put(ShoppingFields.CATEGORY, category.name)
     put(ShoppingFields.QUANTITY, quantity)
-    put(ShoppingFields.CHECKED, checked)
+    put(ShoppingFields.CHECKED, false)
     put(ShoppingFields.CREATED_AT, createdAtValue)
     if (addedBy != null) put(ShoppingFields.ADDED_BY, addedBy)
 }
 
 /**
- * The item stored in a document, or `null` if it has no name. A missing `checked` is read as pending, and an unknown category
+ * The item stored in a document, or `null` if it has no name. An unknown category
  * (from a newer app version, say) falls back to [ShoppingCategory.Other].
  */
 internal fun Map<String, Any?>.toShoppingItem(id: String): ShoppingItem? {
@@ -52,7 +55,6 @@ internal fun Map<String, Any?>.toShoppingItem(id: String): ShoppingItem? {
         name = name,
         category = ShoppingCategory.fromName(categoryName),
         quantity = this[ShoppingFields.QUANTITY] as? String,
-        checked = this[ShoppingFields.CHECKED] as? Boolean ?: false,
         createdAt = (this[ShoppingFields.CREATED_AT] as? Timestamp)?.toDate()?.time ?: 0,
         addedBy = this[ShoppingFields.ADDED_BY] as? String,
     )

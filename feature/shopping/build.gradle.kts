@@ -14,6 +14,7 @@ android {
 dependencies {
     implementation(projects.domain)
     implementation(projects.core.designsystem)
+    implementation(projects.core.productimages)
     implementation(platform(libs.androidx.compose.bom))
 
     implementation(libs.androidx.compose.ui.tooling.preview)

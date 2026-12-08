@@ -125,6 +125,7 @@ Clean Architecture multi-módulo por capas:
 :core:designsystem     tema, tokens, TavolaScaffold, componentes base y gestos y movimiento compartidos (TavolaSwipeToRemove, entradas escalonadas) (paquete com.tavola.core.designsystem)
 :feature:<nombre>      una funcionalidad: pantallas + ViewModels (paquete com.tavola.feature.<nombre>)
                        hoy: auth, groups, calendar (landing), recipes, shopping y widget
+:core:productimages     the Noto Emoji PNGs of the catalog products and `ProductImages.drawableFor(emoji)` (license notice in its NOTICE.md; no code dependencies)
 :core:testing          fakes (FakeCalendarRepository), datos de ejemplo mediterráneos y MainDispatcherExtension (JUnit 5)
 ```
 Dependencias: `:domain` no depende de nadie; `:data` depende de `:domain`; `:core:*` nunca depende de `:feature:*`; `:core:designsystem` solo de Compose/M3 (ni `:domain`); cada `:feature:*` depende de `:domain` y `:core:designsystem`, **nunca de otra feature**. Para que una feature use a otra, `:app` le cede el contenido por un *slot* (p. ej. la hoja del selector en el calendario) y la comunicación va por IDs y repositorios del dominio; `:app` ensambla todo y es el único que conoce las rutas de navegación.

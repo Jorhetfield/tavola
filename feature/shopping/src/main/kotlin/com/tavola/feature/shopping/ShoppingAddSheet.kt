@@ -1,35 +1,33 @@
 package com.tavola.feature.shopping
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
@@ -39,200 +37,201 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.tavola.core.designsystem.field.TavolaTextField
 import com.tavola.core.designsystem.sheet.TavolaModalBottomSheet
 import com.tavola.core.designsystem.sheet.rememberSheetCloser
+import com.tavola.core.designsystem.shopping.TavolaProductTile
 import com.tavola.core.designsystem.theme.TavolaTheme
-import com.tavola.domain.model.ShoppingCategory
 
-private val CategoryBadgeSize = 40.dp
-private val CategoryBadgeIconSize = 22.dp
-private const val EXPANDED_CHEVRON_DEGREES = 180f
+private const val SHEET_HEIGHT_FRACTION = 0.92f
+private const val RECENT_PREFIX = "recent:"
+private const val CATALOG_PREFIX = "catalog:"
+private const val RESULT_PREFIX = "result:"
+private const val CREATION_KEY = "creation"
+private const val ADDED_KEY = "added"
+private val TileMinWidth = 80.dp
+private val CreationIconSize = 40.dp
+private val FullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
 
 /**
- * The bottom sheet that adds items to the list. It stays open after adding, so several items can be typed one after another; it is
- * closed by swiping it away, tapping outside, or "Done". Closing drops whatever was half typed.
+ * The big bottom sheet that adds items: a search field on top and, below, "Recent" and the catalog by category as a grid of tiles.
+ * A tap on a tile adds it and the sheet stays open; a tile already on the list shows a mark, and a second tap takes it off. Typing
+ * filters the tiles and, when it names something new, offers to create it. It is closed by swiping it away, tapping outside or "Done".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ShoppingAddSheet(draft: AddItemDraft, actions: ShoppingActions) {
+internal fun ShoppingAddSheet(sheet: AddSheetState, actions: ShoppingActions) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val close = rememberSheetCloser(sheetState, onClosed = actions.onAddSheetDismiss)
     // The keyboard waits for the sheet to be fully open: asking for it while the sheet is still sliding in makes the keyboard come
     // up first and cover the sheet.
     val sheetIsOpen = sheetState.currentValue == SheetValue.Expanded
     TavolaModalBottomSheet(onDismissRequest = actions.onAddSheetDismiss, sheetState = sheetState) {
-        ShoppingAddSheetContent(draft, actions, onDone = close, readyForInput = sheetIsOpen)
+        ShoppingAddSheetContent(
+            sheet = sheet,
+            actions = actions,
+            onDone = close,
+            modifier = Modifier.fillMaxHeight(SHEET_HEIGHT_FRACTION),
+            readyForInput = sheetIsOpen,
+        )
     }
 }
 
 /**
- * Stateless content of the sheet: the name, an optional quantity, the category and the button. The category is already guessed
- * from the name; tapping it opens a grid of tiles to pick another one in one tap. Once it is [readyForInput] (the sheet is open) the
- * name takes the focus, so the keyboard comes up on it, and again after each item is added.
+ * Stateless content of the sheet. Once it is [readyForInput] (the sheet is open) the search field takes the focus, so the keyboard
+ * comes up on it, and again each time a product is created.
  */
 @Composable
 fun ShoppingAddSheetContent(
-    draft: AddItemDraft,
+    sheet: AddSheetState,
     actions: ShoppingActions,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     readyForInput: Boolean = false,
-    startWithCategoriesOpen: Boolean = false,
 ) {
     val spacing = TavolaTheme.spacing
     val focusRequester = remember { FocusRequester() }
-    var categoriesOpen by rememberSaveable { mutableStateOf(startWithCategoriesOpen) }
+    val gridState = rememberLazyGridState()
 
-    LaunchedEffect(readyForInput, draft.addedName) { if (readyForInput) focusRequester.requestFocus() }
+    LaunchedEffect(readyForInput, sheet.addedName) { if (readyForInput) focusRequester.requestFocus() }
+    // What is shown changes with every letter typed, so the grid goes back to its start instead of staying where the old one was.
+    LaunchedEffect(sheet.isSearching) { gridState.scrollToItem(0) }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(horizontal = spacing.lg)
-            .padding(bottom = spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(spacing.md),
-    ) {
-        Text(text = stringResource(R.string.shopping_add_sheet_title), style = MaterialTheme.typography.headlineSmall)
-        TavolaTextField(
-            value = draft.name,
-            onValueChange = actions.onDraftNameChange,
-            label = stringResource(R.string.shopping_add_name_label),
+    Column(modifier = modifier.imePadding(), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .focusRequester(focusRequester),
-            onImeAction = { if (draft.canAdd) actions.onAddClick() },
-        )
-        TavolaTextField(
-            value = draft.quantity,
-            onValueChange = actions.onDraftQuantityChange,
-            label = stringResource(R.string.shopping_add_quantity_label),
-            modifier = Modifier.fillMaxWidth(),
-            imeAction = ImeAction.Done,
-            onImeAction = { if (draft.canAdd) actions.onAddClick() },
-        )
-        CategorySelector(draft.category, draft.isSuggested, categoriesOpen, onClick = { categoriesOpen = !categoriesOpen })
-        AnimatedVisibility(
-            visible = categoriesOpen,
-            enter =
-                expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                .padding(start = spacing.lg, end = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            ShoppingCategoryGrid(
-                selected = draft.category,
-                onPick = { category ->
-                    actions.onDraftCategoryPick(category)
-                    categoriesOpen = false
-                },
+            Text(
+                text = stringResource(R.string.shopping_add_sheet_title),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
             )
-        }
-        AddedNotice(draft.addedName)
-        Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onDone) { Text(stringResource(R.string.shopping_add_done)) }
-            AddButton(enabled = draft.canAdd, onClick = actions.onAddClick, modifier = Modifier.weight(1f))
+        }
+        TavolaTextField(
+            value = sheet.query,
+            onValueChange = actions.onSearchChange,
+            label = stringResource(R.string.shopping_add_search_label),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.lg)
+                .focusRequester(focusRequester),
+            onImeAction = { if (sheet.creation != null) actions.onCreateClick() },
+        )
+        AddSheetGrid(sheet, actions, gridState, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun AddSheetGrid(sheet: AddSheetState, actions: ShoppingActions, state: LazyGridState, modifier: Modifier = Modifier) {
+    val resources = LocalResources.current
+    val spacing = TavolaTheme.spacing
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(TileMinWidth),
+        state = state,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = spacing.lg, vertical = spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
+        sheet.addedName?.let { added -> item(key = ADDED_KEY, span = FullWidth) { AddedNotice(added) } }
+        sheet.creation?.let { creation -> item(key = CREATION_KEY, span = FullWidth) { CreationRow(creation, actions.onCreateClick) } }
+        if (sheet.isSearching) {
+            tiles(sheet.results, RESULT_PREFIX, actions)
+        } else {
+            if (sheet.recent.isNotEmpty()) {
+                titleItem(RECENT_PREFIX, resources.getString(R.string.shopping_add_recent_title))
+                tiles(sheet.recent, RECENT_PREFIX, actions)
+            }
+            sheet.sections.forEach { section ->
+                titleItem("$CATALOG_PREFIX${section.category.name}", resources.getString(section.category.labelRes))
+                tiles(section.tiles, CATALOG_PREFIX, actions)
+            }
         }
     }
 }
 
-/** The category that will be used, with a tag when it was guessed from the name; tapping it opens or closes the grid of categories. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun LazyGridScope.titleItem(key: String, title: String) {
+    item(key = "title:$key", span = FullWidth) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(top = TavolaTheme.spacing.sm, start = TavolaTheme.spacing.xs)
+                .semantics { heading() },
+        )
+    }
+}
+
+private fun LazyGridScope.tiles(tiles: List<AddTile>, prefix: String, actions: ShoppingActions) {
+    items(tiles, key = { tile -> "$prefix${tile.key}" }) { tile ->
+        TavolaProductTile(
+            name = tile.name,
+            onClick = { actions.onAddTileClick(tile.key) },
+            onLongClick = null,
+            selected = tile.onList,
+            onClickLabel = stringResource(if (tile.onList) R.string.shopping_add_tile_remove else R.string.shopping_add_tile_add),
+        ) {
+            ProductIcon(tile.name, tile.category)
+        }
+    }
+}
+
+/** What typing would create ("Add "Chicken""), with the quantity found in the text; a tap creates it. */
 @Composable
-private fun CategorySelector(category: ShoppingCategory, isSuggested: Boolean, open: Boolean, onClick: () -> Unit) {
+private fun CreationRow(creation: AddCreation, onClick: () -> Unit) {
     val spacing = TavolaTheme.spacing
     val scheme = MaterialTheme.colorScheme
-    val motion = MaterialTheme.motionScheme
-    val chevron by animateFloatAsState(if (open) EXPANDED_CHEVRON_DEGREES else 0f, motion.fastSpatialSpec(), label = "categoryChevron")
-
-    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer) {
         Row(
             modifier = Modifier
-                .clickable(
-                    onClickLabel = stringResource(R.string.shopping_add_category_change),
-                    role = Role.DropdownList,
-                    onClick = onClick,
-                )
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = spacing.md, vertical = spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
-            AnimatedContent(
-                targetState = category,
-                modifier = Modifier.weight(1f),
-                transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
-                label = "categorySelectorCategory",
-            ) { shown ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
-                    Box(
-                        modifier = Modifier
-                            .size(CategoryBadgeSize)
-                            .clip(CircleShape)
-                            .background(scheme.tertiaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            shown.icon,
-                            contentDescription = null,
-                            tint = scheme.onTertiaryContainer,
-                            modifier = Modifier.size(CategoryBadgeIconSize),
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.shopping_add_category_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = scheme.onSurfaceVariant,
-                        )
-                        Text(text = stringResource(shown.labelRes), style = MaterialTheme.typography.titleMedium)
-                    }
+            Box(modifier = Modifier.size(CreationIconSize)) { ProductIcon(creation.name, creation.category) }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.shopping_add_create, creation.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                )
+                creation.quantity?.let { quantity ->
+                    Text(
+                        text = stringResource(R.string.shopping_add_create_quantity, quantity),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
-            AnimatedVisibility(
-                visible = isSuggested,
-                enter = fadeIn(motion.defaultEffectsSpec()),
-                exit = fadeOut(motion.fastEffectsSpec()),
-            ) {
-                Text(
-                    text = stringResource(R.string.shopping_add_suggested),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onPrimaryContainer,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(scheme.primaryContainer)
-                        .padding(horizontal = spacing.sm, vertical = spacing.xs),
-                )
-            }
-            Icon(
-                imageVector = Icons.Rounded.ExpandMore,
-                contentDescription = null,
-                modifier = Modifier.graphicsLayer { rotationZ = chevron },
-            )
+            Icon(Icons.Rounded.Add, contentDescription = null)
         }
     }
 }
 
-/** "Added: Milk", shown under the fields once an item is added and gone as soon as something new is typed. */
+/** "Added: Milk", shown once a product is created and gone as soon as something new is typed. */
 @Composable
-private fun AddedNotice(addedName: String?) {
+private fun AddedNotice(addedName: String) {
     val motion = MaterialTheme.motionScheme
     AnimatedContent(
         targetState = addedName,
@@ -240,28 +239,17 @@ private fun AddedNotice(addedName: String?) {
         transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
         label = "shoppingAddedNotice",
     ) { name ->
-        if (name != null) {
-            Row(
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TavolaTheme.spacing.sm),
-            ) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                Text(
-                    text = stringResource(R.string.shopping_add_added, name),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
+        Row(
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TavolaTheme.spacing.sm),
+        ) {
+            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+            Text(
+                text = stringResource(R.string.shopping_add_added, name),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AddButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Button(onClick = onClick, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = modifier) {
-        Icon(Icons.Rounded.Add, contentDescription = null)
-        Text(text = stringResource(R.string.shopping_add), modifier = Modifier.padding(start = TavolaTheme.spacing.sm))
     }
 }

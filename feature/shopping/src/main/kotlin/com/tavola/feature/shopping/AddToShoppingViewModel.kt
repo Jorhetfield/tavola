@@ -38,7 +38,7 @@ class AddToShoppingViewModel @Inject constructor(private val shoppingRepository:
     @OptIn(ExperimentalCoroutinesApi::class)
     private val itemsToBuy = retryCount.flatMapLatest {
         shoppingRepository.observeItems()
-            .map<List<ShoppingItem>, List<ShoppingItem>?> { loaded -> loaded.filter { item -> !item.checked } }
+            .map<List<ShoppingItem>, List<ShoppingItem>?> { loaded -> loaded }
             .catch { emit(null) }
     }
 

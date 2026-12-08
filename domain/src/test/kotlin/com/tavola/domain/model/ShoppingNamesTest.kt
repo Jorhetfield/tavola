@@ -26,9 +26,31 @@ class ShoppingNamesTest {
     }
 
     @Test
+    fun `digits count, so names that differ by a number are different things`() {
+        assertFalse(ShoppingNames.same("Pack 6", "Pack 12"))
+        assertTrue(ShoppingNames.same("Pack 6", "pack  6"))
+        assertEquals(listOf("vitamina", "b12"), ShoppingNames.words("Vitamina B12"))
+    }
+
+    @Test
+    fun `names in other scripts are compared by their letters`() {
+        assertTrue(ShoppingNames.same("Φέτα", "φετα"))
+    }
+
+    @Test
     fun `an empty or symbol-only name is the same as nothing`() {
         assertFalse(ShoppingNames.same("", ""))
         assertFalse(ShoppingNames.same("  ", "!!!"))
+    }
+
+    @Test
+    fun `a query matches a name when every typed word starts one of its words`() {
+        assertTrue(ShoppingNames.matches("Pollo asado", "pol as"))
+        assertTrue(ShoppingNames.matches("Limón", "LIM"))
+        assertTrue(ShoppingNames.matches("Aceite de oliva", "oliva aceite"))
+        assertFalse(ShoppingNames.matches("Pollo asado", "asado pan"))
+        assertFalse(ShoppingNames.matches("Pollo", ""))
+        assertFalse(ShoppingNames.matches("Pollo", "!!"))
     }
 
     @Test

@@ -35,6 +35,7 @@ import com.tavola.feature.recipes.MealPickerSheetContent
 import com.tavola.feature.recipes.RecipeDetailScreen
 import com.tavola.feature.recipes.RecipeEditorScreen
 import com.tavola.feature.recipes.RecipeListScreen
+import com.tavola.feature.recipes.WeekIngredientsSheetContent
 import com.tavola.feature.shopping.AddToShoppingSheetContent
 import com.tavola.feature.shopping.ShoppingScreen
 
@@ -43,10 +44,20 @@ import com.tavola.feature.shopping.ShoppingScreen
  *
  * The floating bar is a single one drawn above the whole navigation, so changing tab only moves the content and the
  * bar animates its own selection. It slides away while a full-screen detail is open.
+ *
+ * @param recipeToOpen the recipe a widget asked to open, or `null`. The app starts already on its detail (with the calendar under it,
+ * for going back), so it does not pass through the calendar on its way; if the app was already open, the detail is opened on top.
+ * @param onRecipeOpened tells the caller that [recipeToOpen] was opened, so it is not opened again.
  */
 @Composable
-fun TavolaNavigation() {
-    val backStack = rememberNavBackStack(CalendarRoute)
+fun TavolaNavigation(recipeToOpen: String? = null, onRecipeOpened: () -> Unit = {}) {
+    val backStack = rememberNavBackStack(*initialBackStack(recipeToOpen).toTypedArray())
+    LaunchedEffect(recipeToOpen) {
+        if (recipeToOpen != null) {
+            backStack.openRecipe(recipeToOpen)
+            onRecipeOpened()
+        }
+    }
     val barState = rememberFloatingBarState()
     val motion = rememberNavigationMotion()
     val playedEntrances = rememberPlayedEntrances()
@@ -88,6 +99,13 @@ fun TavolaNavigation() {
                             onOpenGroup = { backStack.add(GroupRoute) },
                             mealPicker = { target, onClose ->
                                 MealPickerSheetContent(date = target.date, type = target.type, current = target.current, onClose = onClose)
+                            },
+                            weekShopping = { weekStart, onClose ->
+                                WeekIngredientsSheetContent(
+                                    weekStart = weekStart,
+                                    onClose = onClose,
+                                    addToShopping = { candidates, onAddClose -> AddToShoppingSheetContent(candidates, onAddClose) },
+                                )
                             },
                         )
                     }

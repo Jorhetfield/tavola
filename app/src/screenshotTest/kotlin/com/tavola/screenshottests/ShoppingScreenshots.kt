@@ -3,6 +3,7 @@ package com.tavola.screenshottests
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.SetMeal
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -23,21 +25,26 @@ import com.tavola.core.designsystem.preview.TavolaAdaptivePreviews
 import com.tavola.core.designsystem.preview.TavolaFontScalePreviews
 import com.tavola.core.designsystem.preview.TavolaPreviews
 import com.tavola.core.designsystem.preview.TavolaScreenPreviews
-import com.tavola.core.designsystem.shopping.ShoppingRowModel
+import com.tavola.core.designsystem.shopping.TavolaProductTile
 import com.tavola.core.designsystem.shopping.TavolaShoppingCategoryHeader
-import com.tavola.core.designsystem.shopping.TavolaShoppingRow
 import com.tavola.core.designsystem.theme.TavolaTheme
 import com.tavola.domain.model.ShoppingCandidate
 import com.tavola.domain.model.ShoppingCategory
+import com.tavola.domain.model.ShoppingHistoryEntry
 import com.tavola.domain.model.ShoppingItem
-import com.tavola.feature.shopping.AddItemDraft
+import com.tavola.feature.shopping.AddCreation
+import com.tavola.feature.shopping.AddSection
+import com.tavola.feature.shopping.AddSheetState
+import com.tavola.feature.shopping.AddTile
 import com.tavola.feature.shopping.AddToShoppingActions
 import com.tavola.feature.shopping.AddToShoppingContent
 import com.tavola.feature.shopping.AddToShoppingRow
 import com.tavola.feature.shopping.AddToShoppingUiState
+import com.tavola.feature.shopping.EditItemDraft
 import com.tavola.feature.shopping.ShoppingActions
 import com.tavola.feature.shopping.ShoppingAddSheetContent
 import com.tavola.feature.shopping.ShoppingContent
+import com.tavola.feature.shopping.ShoppingEditSheetContent
 import com.tavola.feature.shopping.ShoppingSection
 import com.tavola.feature.shopping.ShoppingUiState
 
@@ -46,7 +53,7 @@ private val shoppingSections = listOf(
         ShoppingCategory.FruitAndVegetables,
         listOf(
             ShoppingItem("tomatoes", "Tomates", ShoppingCategory.FruitAndVegetables, "1 kg"),
-            ShoppingItem("peppers", "Pimientos rojos", ShoppingCategory.FruitAndVegetables, checked = true),
+            ShoppingItem("peppers", "Pimientos rojos", ShoppingCategory.FruitAndVegetables),
         ),
     ),
     ShoppingSection(ShoppingCategory.MeatAndFish, listOf(ShoppingItem("hake", "Merluza", ShoppingCategory.MeatAndFish, "500 g"))),
@@ -55,9 +62,15 @@ private val shoppingSections = listOf(
         ShoppingCategory.Pantry,
         listOf(
             ShoppingItem("oil", "Aceite de oliva virgen extra", ShoppingCategory.Pantry, "1 l"),
-            ShoppingItem("rice", "Arroz bomba", ShoppingCategory.Pantry, checked = true),
+            ShoppingItem("rice", "Arroz bomba", ShoppingCategory.Pantry),
         ),
     ),
+)
+
+private val recentlyBought = listOf(
+    ShoppingHistoryEntry("milk", "Leche", ShoppingCategory.DairyAndEggs, lastBoughtAt = 2),
+    ShoppingHistoryEntry("bread", "Pan", ShoppingCategory.Bakery, lastBoughtAt = 1),
+    ShoppingHistoryEntry("tarta-de-la-abuela", "Tarta de la abuela", ShoppingCategory.Other, lastBoughtAt = 0),
 )
 
 @Composable
@@ -69,18 +82,29 @@ private fun Shopping(state: ShoppingUiState) {
 @PreviewTest
 @TavolaAdaptivePreviews
 @Composable
-fun ShoppingScreenshot() = Shopping(ShoppingUiState.Success(shoppingSections))
+fun ShoppingScreenshot() = Shopping(ShoppingUiState.Success(shoppingSections, recentlyBought = recentlyBought))
 
 @PreviewTest
 @TavolaScreenPreviews
 @Composable
 fun ShoppingEmptyScreenshot() = Shopping(ShoppingUiState.Success(emptyList()))
 
+/** Everything bought: the list is empty and what was just bought waits to be added back. */
 @PreviewTest
 @TavolaScreenPreviews
 @Composable
-fun ShoppingAllDoneScreenshot() = Shopping(
-    ShoppingUiState.Success(listOf(ShoppingSection(ShoppingCategory.Pantry, listOf(ShoppingItem("rice", "Arroz bomba", checked = true))))),
+fun ShoppingAllBoughtScreenshot() = Shopping(ShoppingUiState.Success(emptyList(), recentlyBought = recentlyBought))
+
+/** Two categories closed: only their title and count show. */
+@PreviewTest
+@TavolaScreenPreviews
+@Composable
+fun ShoppingCollapsedScreenshot() = Shopping(
+    ShoppingUiState.Success(
+        shoppingSections,
+        recentlyBought = recentlyBought,
+        collapsed = setOf(ShoppingCategory.FruitAndVegetables, ShoppingCategory.Pantry),
+    ),
 )
 
 @PreviewTest
@@ -92,7 +116,7 @@ fun ShoppingErrorScreenshot() = Shopping(ShoppingUiState.Error)
 @PreviewTest
 @TavolaFontScalePreviews
 @Composable
-fun ShoppingFontScaleScreenshot() = Shopping(ShoppingUiState.Success(shoppingSections))
+fun ShoppingFontScaleScreenshot() = Shopping(ShoppingUiState.Success(shoppingSections, recentlyBought = recentlyBought))
 
 /** The sheet content on a surface with the shape of the sheet (the real sheet is a window and is not captured). */
 @Composable
@@ -110,36 +134,82 @@ private fun SheetSurface(sheetHeight: Dp = 720.dp, content: @Composable () -> Un
     }
 }
 
+private val sheetRecent = listOf(
+    AddTile("milk", "Leche", ShoppingCategory.DairyAndEggs, itemIds = listOf("milk-item")),
+    AddTile("bread", "Pan", ShoppingCategory.Bakery),
+    AddTile("pollo-asado", "Pollo asado", ShoppingCategory.MeatAndFish),
+)
+
+private val sheetSections = listOf(
+    AddSection(
+        ShoppingCategory.FruitAndVegetables,
+        listOf(
+            AddTile("tomato", "Tomate", ShoppingCategory.FruitAndVegetables, itemIds = listOf("tomato-item")),
+            AddTile("lemon", "Limón", ShoppingCategory.FruitAndVegetables),
+            AddTile("pepper", "Pimiento", ShoppingCategory.FruitAndVegetables),
+            AddTile("olive-oil", "Aceite de oliva virgen extra", ShoppingCategory.Pantry),
+        ),
+    ),
+    AddSection(
+        ShoppingCategory.MeatAndFish,
+        listOf(AddTile("chicken", "Pollo", ShoppingCategory.MeatAndFish), AddTile("hake", "Merluza", ShoppingCategory.MeatAndFish)),
+    ),
+)
+
 @Composable
-private fun AddSheet(draft: AddItemDraft, categoriesOpen: Boolean = false, sheetHeight: Dp = 720.dp) {
-    SheetSurface(sheetHeight) {
-        ShoppingAddSheetContent(draft, ShoppingActions(), onDone = {}, startWithCategoriesOpen = categoriesOpen)
-    }
+private fun AddSheet(sheet: AddSheetState, sheetHeight: Dp = 720.dp) {
+    SheetSurface(sheetHeight) { ShoppingAddSheetContent(sheet, ShoppingActions(), onDone = {}, modifier = Modifier.fillMaxSize()) }
 }
 
-/** The sheet with a name whose category is guessed. */
+/** The sheet with nothing typed: "Recent" and the catalog by category, with a mark on what is already on the list. */
 @PreviewTest
 @TavolaPreviews
 @Composable
-fun ShoppingAddSheetScreenshot() = AddSheet(AddItemDraft(name = "Leche", quantity = "2 l"))
+fun ShoppingAddSheetScreenshot() = AddSheet(AddSheetState(recent = sheetRecent, sections = sheetSections))
 
-/** The sheet with the grid of categories open and one picked by hand. */
+/** The sheet with something new typed: the first option creates it, with the quantity found in the text. */
 @PreviewTest
 @TavolaPreviews
 @Composable
-fun ShoppingAddSheetCategoriesScreenshot() =
-    AddSheet(AddItemDraft(name = "Detergente", pickedCategory = ShoppingCategory.Household), categoriesOpen = true)
+fun ShoppingAddSheetSearchScreenshot() = AddSheet(
+    AddSheetState(
+        query = "Pollo 1 kg",
+        results = listOf(
+            AddTile("chicken", "Pollo", ShoppingCategory.MeatAndFish),
+            AddTile("pollo-asado", "Pollo asado", ShoppingCategory.MeatAndFish),
+        ),
+        creation = AddCreation("Pollo", "1 kg", ShoppingCategory.MeatAndFish),
+    ),
+)
 
-/** The sheet right after adding an item, ready for the next one. */
+/** The sheet right after creating a product, ready for the next one. */
 @PreviewTest
 @TavolaPreviews
 @Composable
-fun ShoppingAddSheetAddedScreenshot() = AddSheet(AddItemDraft(addedName = "Leche"))
+fun ShoppingAddSheetAddedScreenshot() = AddSheet(AddSheetState(addedName = "Leche", recent = sheetRecent, sections = sheetSections))
 
 @PreviewTest
 @TavolaFontScalePreviews
 @Composable
-fun ShoppingAddSheetFontScaleScreenshot() = AddSheet(AddItemDraft(name = "Leche", quantity = "2 l"))
+fun ShoppingAddSheetFontScaleScreenshot() = AddSheet(AddSheetState(recent = sheetRecent, sections = sheetSections))
+
+@Composable
+private fun EditSheet(draft: EditItemDraft, sheetHeight: Dp = 720.dp) {
+    SheetSurface(sheetHeight) { ShoppingEditSheetContent(draft, ShoppingActions(), onSaveClick = {}, onRemoveClick = {}) }
+}
+
+/** The sheet that edits an item, opened with a long press on its tile. */
+@PreviewTest
+@TavolaPreviews
+@Composable
+fun ShoppingEditSheetScreenshot() = EditSheet(EditItemDraft("tomatoes", "Tomates", "1 kg", ShoppingCategory.FruitAndVegetables))
+
+/** The edit sheet at large text, with a name that wraps and the category tiles going down to two columns. */
+@PreviewTest
+@TavolaFontScalePreviews
+@Composable
+fun ShoppingEditSheetFontScaleScreenshot() =
+    EditSheet(EditItemDraft("oil", "Aceite de oliva virgen extra de la cooperativa", "1 l", ShoppingCategory.Pantry), sheetHeight = 1600.dp)
 
 @PreviewTest
 @TavolaPreviews
@@ -155,29 +225,25 @@ fun ShoppingComponentsScreenshot() {
                 TavolaChoiceTile("Carne y pescado", Icons.Rounded.SetMeal, selected = false, onClick = {}, modifier = Modifier.weight(1f))
                 TavolaChoiceTile("Despensa", Icons.Rounded.Inventory2, selected = false, onClick = {}, modifier = Modifier.weight(1f))
             }
-            TavolaShoppingCategoryHeader("Frutas y verduras", Icons.Rounded.Eco, count = 4)
-            TavolaShoppingRow(ShoppingRowModel("1", "Tomates", "1 kg"), onCheckedChange = {})
-            TavolaShoppingRow(ShoppingRowModel("2", "Aceite de oliva virgen extra", checked = true), onCheckedChange = {})
-            TavolaShoppingCategoryHeader("Carne y pescado", Icons.Rounded.SetMeal, count = 1)
-            TavolaShoppingRow(
-                ShoppingRowModel(
-                    "3",
-                    "Queso feta, aceitunas kalamata y orégano para la ensalada griega",
-                    "200 g",
-                ),
-                onCheckedChange = {
-                },
-            )
+            TavolaShoppingCategoryHeader("Frutas y verduras", Icons.Rounded.Eco, count = 4, expanded = true, onToggleClick = {})
+            Row(horizontalArrangement = Arrangement.spacedBy(TavolaTheme.spacing.sm)) {
+                TavolaProductTile("Tomates", onClick = {}, onLongClick = {}, modifier = Modifier.weight(1f), quantity = "1 kg") {
+                    Icon(Icons.Rounded.Eco, contentDescription = null)
+                }
+                TavolaProductTile("Aceite de oliva virgen extra", onClick = {}, onLongClick = {}, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.Inventory2, contentDescription = null)
+                }
+                TavolaProductTile("Pan", onClick = {}, onLongClick = null, modifier = Modifier.weight(1f), muted = true) {
+                    Icon(Icons.Rounded.Eco, contentDescription = null)
+                }
+                TavolaProductTile("Leche", onClick = {}, onLongClick = null, modifier = Modifier.weight(1f), selected = true) {
+                    Icon(Icons.Rounded.Eco, contentDescription = null)
+                }
+            }
+            TavolaShoppingCategoryHeader("Carne y pescado", Icons.Rounded.SetMeal, count = 1, expanded = false, onToggleClick = {})
         }
     }
 }
-
-/** The grid of categories at large text, where it goes down to two columns so that no name is cut. */
-@PreviewTest
-@TavolaFontScalePreviews
-@Composable
-fun ShoppingAddSheetCategoriesFontScaleScreenshot() =
-    AddSheet(AddItemDraft(name = "Detergente", pickedCategory = ShoppingCategory.Household), categoriesOpen = true, sheetHeight = 1600.dp)
 
 private val offered = listOf(
     ShoppingCandidate("Arroz bomba", "400 g"),

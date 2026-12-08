@@ -95,3 +95,11 @@ fun CalendarPreviousWeekScreenshot() {
 fun CalendarPastDayOpenScreenshot() {
     TavolaTheme { CalendarContent(week(currentWeek, openDays = setOf(currentWeek)), CalendarActions()) }
 }
+
+/** The week with the button that adds its ingredients to the shopping list, in the top bar next to the one of the group. */
+@PreviewTest
+@TavolaScreenPreviews
+@Composable
+fun CalendarWeekShoppingActionScreenshot() {
+    TavolaTheme { CalendarContent(week(currentWeek), CalendarActions(), onOpenGroup = {}, onWeekShoppingClick = {}) }
+}

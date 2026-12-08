@@ -40,6 +40,37 @@ object ShoppingCatalog {
         return ShoppingNames.spellings(key).firstNotNullOfOrNull { spelling -> productByKey[spelling] }
     }
 
+    /**
+     * The product that [name] is a kind of, for naming a picture: the one [find] gives, and otherwise the product whose whole name
+     * shows up inside [name] as consecutive words ("pimiento rojo" is a kind of "pimiento", "pan de molde integral" of "pan de molde"),
+     * the longest name first and, between equals, the one that comes first in [name]. `null` if none does.
+     */
+    fun closest(name: String): CatalogProduct? {
+        find(name)?.let { exact -> return exact }
+        val nameWords = ShoppingNames.words(name)
+        return products
+            .mapNotNull { product -> kindMatch(product, nameWords) }
+            .maxWithOrNull(compareBy({ match -> match.length }, { match -> -match.position }))
+            ?.product
+    }
+
+    private fun kindMatch(product: CatalogProduct, nameWords: List<String>): KindMatch? {
+        val matches = keysById.getValue(product.id).mapNotNull { key ->
+            positionOf(key, nameWords)?.let { position -> KindMatch(product, key.length, position) }
+        }
+        return matches.maxWithOrNull(compareBy({ match -> match.length }, { match -> -match.position }))
+    }
+
+    private class KindMatch(val product: CatalogProduct, val length: Int, val position: Int)
+
+    /** Where in [nameWords] the words of [key] show up one after the other (each allowing a plural ending), or `null`. */
+    private fun positionOf(key: String, nameWords: List<String>): Int? {
+        val keyWords = key.split(' ')
+        return (0..nameWords.size - keyWords.size).firstOrNull { start ->
+            keyWords.indices.all { offset -> ShoppingNames.spellings(nameWords[start + offset]).contains(keyWords[offset]) }
+        }
+    }
+
     fun byId(id: String): CatalogProduct? = productById[id]
 
     fun inCategory(category: ShoppingCategory): List<CatalogProduct> = products.filter { product -> product.category == category }

@@ -119,4 +119,26 @@ class ShoppingCatalogTest {
             assertTrue(ShoppingCatalog.search(product.spanish).any { found -> found.id == product.id })
         }
     }
+
+    @Test
+    fun `closest finds the product a name is a kind of`() {
+        assertEquals("bell-pepper", ShoppingCatalog.closest("Pimiento rojo")?.id)
+        assertEquals("chorizo", ShoppingCatalog.closest("Chorizo opcional")?.id)
+        assertEquals("sliced-bread", ShoppingCatalog.closest("Pan de molde integral")?.id)
+        assertEquals("tomato-sauce", ShoppingCatalog.closest("Tomate frito casero")?.id)
+        assertEquals("tomato", ShoppingCatalog.closest("Tomates cherry")?.id)
+    }
+
+    @Test
+    fun `closest gives the exact product first and the longest name over a shorter one`() {
+        assertEquals("milk", ShoppingCatalog.closest("leche")?.id)
+        assertEquals("toothpaste", ShoppingCatalog.closest("Pasta de dientes mentol")?.id)
+    }
+
+    @Test
+    fun `closest needs whole words and finds nothing for an unknown or blank name`() {
+        assertNull(ShoppingCatalog.closest("Salsa picante"))
+        assertNull(ShoppingCatalog.closest("Pañales"))
+        assertNull(ShoppingCatalog.closest("  "))
+    }
 }

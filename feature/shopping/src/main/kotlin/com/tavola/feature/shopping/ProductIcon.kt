@@ -22,12 +22,12 @@ import com.tavola.domain.model.ShoppingCategory
 private val FallbackIconSize = 24.dp
 
 /**
- * The picture of a product called [name]: its Noto Emoji when it is a product of the catalog, and otherwise (something the person
+ * The picture of a product called [name]: the Noto Emoji of the catalog product it is (or a kind of: "red pepper"), and otherwise (something the person
  * typed) the icon of its [category] on a tinted circle, so a product with no picture still looks like it belongs.
  */
 @Composable
 internal fun ProductIcon(name: String, category: ShoppingCategory, modifier: Modifier = Modifier) {
-    val drawable = remember(name) { ShoppingCatalog.find(name)?.let { product -> ProductImages.drawableFor(product.emoji) } }
+    val drawable = remember(name) { ShoppingCatalog.closest(name)?.let { product -> ProductImages.drawableFor(product.emoji) } }
     if (drawable != null) {
         Image(painter = painterResource(drawable), contentDescription = null, modifier = modifier.fillMaxSize())
     } else {

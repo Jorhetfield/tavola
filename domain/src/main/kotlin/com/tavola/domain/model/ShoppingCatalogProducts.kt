@@ -71,7 +71,7 @@ private val meatAndFish = products(
     "🦃|pavo|turkey",
     "🥓|bacon|bacon|panceta",
     "🍖|jamón|ham",
-    "🌭|chorizo|chorizo",
+    "🥓|chorizo|chorizo",
     "🌭|salchichas|sausage",
     "🍔|hamburguesas|burger",
     "🐟|pescado|fish",

@@ -66,8 +66,10 @@ fun CalendarScreen(
     var weekShoppingOpen by rememberSaveable { mutableStateOf(false) }
     // How many things the sheet just added, until the notice that says so has been shown. Zero when there is nothing to say.
     var addedCount by rememberSaveable { mutableIntStateOf(0) }
+    // Changes with every add, so two adds of the same amount in a row each show their notice.
+    var noticeId by rememberSaveable { mutableIntStateOf(0) }
 
-    LaunchedEffect(addedCount) {
+    LaunchedEffect(noticeId) {
         if (addedCount > 0) {
             val message = resources.getQuantityString(R.plurals.calendar_week_shopping_added, addedCount, addedCount)
             val visuals = TavolaSnackbarVisuals(message, actionLabel = null, withDismissAction = true, timeoutMillis = NOTICE_MILLIS)
@@ -94,7 +96,10 @@ fun CalendarScreen(
             onDismiss = { added ->
                 weekShoppingOpen = false
                 // Closing twice (the sheet reports 0 when it is swiped away) must not wipe the count of what was just added.
-                if (added > 0) addedCount = added
+                if (added > 0) {
+                    addedCount = added
+                    noticeId++
+                }
             },
             content = weekShopping,
         )

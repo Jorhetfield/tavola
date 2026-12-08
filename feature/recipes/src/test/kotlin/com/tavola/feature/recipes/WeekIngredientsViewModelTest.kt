@@ -60,7 +60,6 @@ class WeekIngredientsViewModelTest {
             viewModel.onWeek(monday)
 
             val state = awaitItem() as WeekIngredientsUiState.Success
-            assertEquals(2, state.mealCount)
             assertEquals(
                 listOf(WeekIngredient("Arroz", listOf(IngredientAmount(700.0, IngredientUnit.Gram))), WeekIngredient("Sal", emptyList())),
                 state.ingredients,
@@ -91,7 +90,6 @@ class WeekIngredientsViewModelTest {
             viewModel.onWeek(monday)
 
             val state = awaitItem() as WeekIngredientsUiState.Success
-            assertEquals(2, state.mealCount)
             assertEquals(800.0, state.ingredients.first().amounts.single().quantity)
             cancelAndIgnoreRemainingEvents()
         }

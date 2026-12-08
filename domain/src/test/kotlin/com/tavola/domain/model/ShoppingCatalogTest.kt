@@ -136,6 +136,21 @@ class ShoppingCatalogTest {
     }
 
     @Test
+    fun `closest gives the product and not what it is made with`() {
+        assertEquals("cookie", ShoppingCatalog.closest("Galletas de chocolate")?.id)
+        assertEquals("yoghurt", ShoppingCatalog.closest("Yogur de fresa")?.id)
+        assertEquals("ice-cream", ShoppingCatalog.closest("Helado de fresa")?.id)
+        assertEquals("juice", ShoppingCatalog.closest("Zumo de naranja")?.id)
+    }
+
+    @Test
+    fun `closest does not use the aliases, which would match inside unrelated names`() {
+        assertNull(ShoppingCatalog.closest("Barra energética"))
+        assertNull(ShoppingCatalog.closest("Cola Cao"))
+        assertEquals("baguette", ShoppingCatalog.find("barra")?.id)
+    }
+
+    @Test
     fun `closest needs whole words and finds nothing for an unknown or blank name`() {
         assertNull(ShoppingCatalog.closest("Salsa picante"))
         assertNull(ShoppingCatalog.closest("Pañales"))

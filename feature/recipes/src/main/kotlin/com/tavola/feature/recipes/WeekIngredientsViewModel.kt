@@ -69,7 +69,7 @@ class WeekIngredientsViewModel @Inject constructor(
             .filterIsInstance<PlannedMeal.FromRecipe>()
             .mapNotNull { meal -> recipeById[meal.recipe.recipeId]?.ingredients }
         val ingredients = WeekIngredients.merge(perMeal)
-        return if (ingredients.isEmpty()) WeekIngredientsUiState.Empty else WeekIngredientsUiState.Success(ingredients, perMeal.size)
+        return if (ingredients.isEmpty()) WeekIngredientsUiState.Empty else WeekIngredientsUiState.Success(ingredients)
     }
 
     private companion object {

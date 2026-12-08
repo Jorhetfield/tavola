@@ -27,6 +27,12 @@ object ShoppingCatalog {
         product.id to product.allNames().map { name -> ShoppingNames.key(name) }.distinct()
     }
 
+    // Only the two names of a product, not its aliases: an alias like "barra" or "cola" is fine to find a product by but would match inside
+    // unrelated names ("barra de cereales").
+    private val nameKeysById: Map<String, List<String>> = products.associate { product ->
+        product.id to listOf(product.spanish, product.english).map { name -> ShoppingNames.key(name) }.distinct()
+    }
+
     private val productByKey: Map<String, CatalogProduct> = buildMap {
         products.forEach { product -> keysById.getValue(product.id).forEach { key -> putIfAbsent(key, product) } }
     }
@@ -43,22 +49,23 @@ object ShoppingCatalog {
     /**
      * The product that [name] is a kind of, for naming a picture: the one [find] gives, and otherwise the product whose whole name
      * shows up inside [name] as consecutive words ("pimiento rojo" is a kind of "pimiento", "pan de molde integral" of "pan de molde"),
-     * the longest name first and, between equals, the one that comes first in [name]. `null` if none does.
+     * the one that comes first in [name] (the product comes before what it is made with: "galletas de chocolate" is cookies) and, at the
+     * same place, the longest name ("pan de molde" over "pan"). Only the names of the products count, not their aliases. `null` if none does.
      */
     fun closest(name: String): CatalogProduct? {
         find(name)?.let { exact -> return exact }
         val nameWords = ShoppingNames.words(name)
         return products
             .mapNotNull { product -> kindMatch(product, nameWords) }
-            .maxWithOrNull(compareBy({ match -> match.length }, { match -> -match.position }))
+            .maxWithOrNull(compareBy<KindMatch>({ match -> -match.position }, { match -> match.length }))
             ?.product
     }
 
     private fun kindMatch(product: CatalogProduct, nameWords: List<String>): KindMatch? {
-        val matches = keysById.getValue(product.id).mapNotNull { key ->
+        val matches = nameKeysById.getValue(product.id).mapNotNull { key ->
             positionOf(key, nameWords)?.let { position -> KindMatch(product, key.length, position) }
         }
-        return matches.maxWithOrNull(compareBy({ match -> match.length }, { match -> -match.position }))
+        return matches.maxWithOrNull(compareBy<KindMatch>({ match -> -match.position }, { match -> match.length }))
     }
 
     private class KindMatch(val product: CatalogProduct, val length: Int, val position: Int)

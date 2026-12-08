@@ -175,11 +175,11 @@ The items are grouped by topic, not in work order: follow "Next up" above.
 
 ## Phase 4 — Shopping list and premium design
 - [x] Manual shopping list by category (release 0.1.1: tab, add sheet with a guessed category, tick, swipe to remove with Undo, "Remove ticked", add the ingredients of a recipe)
-- [ ] Shopping list redesign, Bring-style (decisions above), in 4 PRs:
+- [x] Shopping list redesign, Bring-style (decisions above), in 4 PRs:
   - [x] 1. Domain: catalog, history, Firestore repository and rules, fakes and tests (`checked` and `setChecked` stay until PR 2 replaces the screen; the `history` rules must be published by hand)
   - [x] 2. The grid of the tab: tiles with icon, collapsible categories, buy with a tap, edit with a long press, "Bought recently" (images are the 128 px PNGs of Noto Emoji, not WebP; `checked` is no longer read or edited but is still written as false until the rules stop asking for it; the license notice is in `core/productimages/NOTICE.md` and still has to be shown in the app)
   - [x] 3. The big add sheet: search, recent and catalog (a tap adds a tile and a second tap takes it off; typing filters the group history and the catalog; `Add "x"` creates a product and reads the quantity from the text with `ShoppingQuantityParser`, and if it is already on the list only its quantity is set; the old name, quantity and category fields are gone, so the category is guessed and edited by long press; "Forget" from the history is still to do)
-  - [ ] 4. Add the ingredients of a week from the calendar
+  - [x] 4. Add the ingredients of a week from the calendar (a cart button in the calendar top bar opens the add-to-shopping sheet with the ingredients of the recipes planned from today to the end of the shown week; `WeekIngredients` in `:domain` merges them: same name once, quantities of the same unit added up, a recipe planned twice counts twice, units never converted; `:app` plugs `:feature:recipes` into the calendar through a slot, like the meal picker)
 - [ ] Recipe photos, recipe book carousel
 - [ ] Import a recipe by URL
 - [ ] Push notifications

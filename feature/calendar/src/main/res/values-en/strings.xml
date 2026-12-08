@@ -6,6 +6,11 @@
     <string name="calendar_error">The week could not be loaded</string>
     <string name="calendar_retry">Retry</string>
     <string name="calendar_group">My group</string>
+    <string name="calendar_week_shopping">Shopping for the week</string>
+    <plurals name="calendar_week_shopping_added">
+        <item quantity="one">%d item added to the shopping list</item>
+        <item quantity="other">%d items added to the shopping list</item>
+    </plurals>
 
     <string name="calendar_add_task_title">New task</string>
     <string name="calendar_add_task_label">What needs to be done?</string>

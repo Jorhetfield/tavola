@@ -10,6 +10,7 @@ import com.tavola.domain.model.ShoppingNames
 import com.tavola.domain.repository.ShoppingRepository
 import com.tavola.domain.time.NowProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,7 +34,11 @@ import kotlinx.coroutines.launch
 class ShoppingViewModel @Inject constructor(private val shoppingRepository: ShoppingRepository, private val nowProvider: NowProvider) :
     ViewModel() {
     private val search = MutableStateFlow(AddSearch())
-    private val languageTag = MutableStateFlow(DEFAULT_LANGUAGE_TAG)
+    private val languageTag = MutableStateFlow(Locale.getDefault().toLanguageTag())
+
+    // Only touched from the main thread, like every handler of the ViewModel.
+    private val tilesBeingSaved = mutableSetOf<String>()
+    private var isCreating = false
     private val editing = MutableStateFlow<EditItemDraft?>(null)
     private val collapsed = MutableStateFlow<Set<ShoppingCategory>>(emptySet())
     private val retryCount = MutableStateFlow(0)
@@ -95,10 +100,12 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
      */
     fun onAddTileClick(tileKey: String) {
         val tile = (uiState.value as? ShoppingUiState.Success)?.addSheet?.tileOf(tileKey) ?: return
+        // A second tap while the first is still being saved would read the same state and add the product twice.
+        if (!tilesBeingSaved.add(tileKey)) return
         viewModelScope.launch {
             try {
-                if (tile.itemId != null) {
-                    shoppingRepository.removeItems(listOf(tile.itemId))
+                if (tile.onList) {
+                    shoppingRepository.removeItems(tile.itemIds)
                 } else {
                     shoppingRepository.saveItem(ShoppingItem(id = "", name = tile.name, category = tile.category))
                 }
@@ -106,6 +113,8 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
                 throw cancelled
             } catch (_: Exception) {
                 // Not saved, so the tile stays as the list says.
+            } finally {
+                tilesBeingSaved.remove(tileKey)
             }
         }
     }
@@ -118,6 +127,10 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
     fun onCreateClick() {
         val sheet = (uiState.value as? ShoppingUiState.Success)?.addSheet ?: return
         val creation = sheet.creation ?: return
+        // The state still shows the creation until the search is emptied, so a second tap (or the keyboard's action right after the
+        // button) would create it twice.
+        if (isCreating) return
+        isCreating = true
         val typed = search.value
         search.value = AddSearch(addedName = creation.name)
         val existing = currentItems().firstOrNull { item -> ShoppingNames.same(item.name, creation.name) }
@@ -134,6 +147,8 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
                 throw cancelled
             } catch (_: Exception) {
                 search.update { current -> if (current.query.isEmpty()) typed else current }
+            } finally {
+                isCreating = false
             }
         }
     }
@@ -255,7 +270,6 @@ class ShoppingViewModel @Inject constructor(private val shoppingRepository: Shop
     private data class AddSearch(val query: String = "", val addedName: String? = null)
 
     private companion object {
-        const val DEFAULT_LANGUAGE_TAG = "en"
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

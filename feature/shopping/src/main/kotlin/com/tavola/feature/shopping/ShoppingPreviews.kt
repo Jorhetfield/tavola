@@ -58,7 +58,7 @@ private fun ShoppingAddSheetPreview() {
             ShoppingAddSheetContent(
                 AddSheetState(
                     recent = listOf(
-                        AddTile("milk", "Leche", ShoppingCategory.DairyAndEggs, itemId = "milk"),
+                        AddTile("milk", "Leche", ShoppingCategory.DairyAndEggs, itemIds = listOf("milk")),
                         AddTile("bread", "Pan", ShoppingCategory.Bakery),
                     ),
                     sections = listOf(

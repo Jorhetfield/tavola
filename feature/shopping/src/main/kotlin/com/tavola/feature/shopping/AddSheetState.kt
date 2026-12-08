@@ -5,12 +5,12 @@ import com.tavola.domain.model.ShoppingCategory
 
 /**
  * A product the add sheet offers as a tile. [key] identifies it in the sheet (the history key of the product, so the same product is
- * the same tile wherever it shows up), [name] is what the tile says and what is saved when it is added. [itemId] is the id of the
- * item of the list that is this product, or `null` if it is not on the list: a tile on the list shows a mark and a tap removes it.
+ * the same tile wherever it shows up), [name] is what the tile says and what is saved when it is added. [itemIds] are the ids of the
+ * items of the list that are this product, none if it is not on the list: a tile on the list shows a mark and a tap removes them.
  */
 @Immutable
-data class AddTile(val key: String, val name: String, val category: ShoppingCategory, val itemId: String? = null) {
-    val onList: Boolean get() = itemId != null
+data class AddTile(val key: String, val name: String, val category: ShoppingCategory, val itemIds: List<String> = emptyList()) {
+    val onList: Boolean get() = itemIds.isNotEmpty()
 }
 
 /** The tiles of the catalog that belong to one [category]. */

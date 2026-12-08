@@ -28,9 +28,11 @@ class ShoppingViewModelTest {
 
     private val nowProvider = FixedNowProvider()
 
-    private fun viewModel(vararg items: ShoppingItem) = ShoppingViewModel(FakeShoppingRepository(items.toList()), nowProvider)
+    private fun viewModel(vararg items: ShoppingItem) = viewModel(FakeShoppingRepository(items.toList()))
 
-    private fun viewModel(repository: ShoppingRepository) = ShoppingViewModel(repository, nowProvider)
+    /** The language is fixed to English so that the tests do not depend on the language of the machine they run on. */
+    private fun viewModel(repository: ShoppingRepository) =
+        ShoppingViewModel(repository, nowProvider).also { model -> model.onLanguageChange("en") }
 
     /** Removes an item without buying it, the way the person does: long press on its tile, then "Remove without buying". */
     private fun removeThroughEdit(viewModel: ShoppingViewModel, itemId: String) {
@@ -150,7 +152,7 @@ class ShoppingViewModelTest {
             assertEquals("Leche", added.name)
             assertEquals(ShoppingCategory.DairyAndEggs, added.category)
             assertEquals(null, added.quantity)
-            assertEquals(added.id, state.addSheet.tileOf("milk")?.itemId)
+            assertEquals(listOf(added.id), state.addSheet.tileOf("milk")?.itemIds)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -171,11 +173,25 @@ class ShoppingViewModelTest {
     }
 
     @Test
+    fun `tapping a marked tile takes off every item that is that product`() = runTest {
+        val lowercaseMilk = ShoppingItem("milk-2", "leche", ShoppingCategory.DairyAndEggs, createdAt = 4)
+        val viewModel = viewModel(milk, lowercaseMilk)
+        viewModel.uiState.test {
+            assertEquals(listOf("milk", "milk-2"), awaitSuccess().addSheet.tileOf("milk")?.itemIds)
+
+            viewModel.onAddTileClick("milk")
+
+            assertEquals(0, awaitSuccess { loaded -> loaded.totalCount == 0 }.totalCount)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `a product written another way is still marked as on the list`() = runTest {
         viewModel(tomatoes).uiState.test {
             val sheet = awaitSuccess().addSheet
 
-            assertEquals("tomatoes", sheet.tileOf("tomato")?.itemId)
+            assertEquals(listOf("tomatoes"), sheet.tileOf("tomato")?.itemIds)
             cancelAndIgnoreRemainingEvents()
         }
     }

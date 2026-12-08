@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,12 +92,17 @@ fun TavolaProductTile(
         label = "productTileContainer",
     )
     val contentAlpha = if (muted) MUTED_CONTENT_ALPHA else 1f
+    val isSelected = selected
 
     Surface(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+            }
+            .semantics {
+                // Only said when it is so: the tiles of the list are not a choice, so they never announce "not selected".
+                if (isSelected) this.selected = true
             }
             .clip(MaterialTheme.shapes.medium)
             .combinedClickable(

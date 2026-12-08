@@ -43,6 +43,8 @@ class ShoppingQuantityParserTest {
         assertEquals(ParsedShoppingText("7up", null), parse("7up"))
         assertEquals(ParsedShoppingText("Vitamina B12", null), parse("Vitamina B12"))
         assertEquals(ParsedShoppingText("Pack 6 cervezas", null), parse("Pack 6 cervezas"))
+        assertEquals(ParsedShoppingText("Pañales talla 3", null), parse("Pañales talla 3"))
+        assertEquals(ParsedShoppingText("Vitamina 12", null), parse("Vitamina 12"))
     }
 
     @Test

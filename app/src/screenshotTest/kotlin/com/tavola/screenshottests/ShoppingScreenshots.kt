@@ -135,7 +135,7 @@ private fun SheetSurface(sheetHeight: Dp = 720.dp, content: @Composable () -> Un
 }
 
 private val sheetRecent = listOf(
-    AddTile("milk", "Leche", ShoppingCategory.DairyAndEggs, itemId = "milk-item"),
+    AddTile("milk", "Leche", ShoppingCategory.DairyAndEggs, itemIds = listOf("milk-item")),
     AddTile("bread", "Pan", ShoppingCategory.Bakery),
     AddTile("pollo-asado", "Pollo asado", ShoppingCategory.MeatAndFish),
 )
@@ -144,7 +144,7 @@ private val sheetSections = listOf(
     AddSection(
         ShoppingCategory.FruitAndVegetables,
         listOf(
-            AddTile("tomato", "Tomate", ShoppingCategory.FruitAndVegetables, itemId = "tomato-item"),
+            AddTile("tomato", "Tomate", ShoppingCategory.FruitAndVegetables, itemIds = listOf("tomato-item")),
             AddTile("lemon", "Limón", ShoppingCategory.FruitAndVegetables),
             AddTile("pepper", "Pimiento", ShoppingCategory.FruitAndVegetables),
             AddTile("olive-oil", "Aceite de oliva virgen extra", ShoppingCategory.Pantry),

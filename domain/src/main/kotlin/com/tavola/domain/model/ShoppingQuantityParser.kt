@@ -5,7 +5,8 @@ data class ParsedShoppingText(val name: String, val quantity: String?)
 
 /**
  * Finds the quantity in a text typed to create a product: "Chicken 1 kg" is the name "Chicken" and the quantity "1 kg", and "2 milk"
- * is "milk" and "2". A quantity is a number (with an optional decimal part) and an optional unit, either at the start or at the end.
+ * is "milk" and "2". A quantity is a number (with an optional decimal part) and a unit, at the end ("Leche 2 l"), or a number with an
+ * optional unit at the start ("2 milk", "2 l de leche"): a number alone at the end stays in the name ("Pañales talla 3").
  * A number that is part of the name ("7up", "Vitamina B12", "Pack 6 cervezas") is left in it, and so is a text that would leave no
  * name at all ("2 kg").
  */
@@ -21,7 +22,7 @@ object ShoppingQuantityParser {
     private val unitSet = unitWords.toSet()
 
     private val leading = Regex("""^($NUMBER)(?:\s*($unit))?\s+(?:(?:de|of)\s+)?(.+)$""", RegexOption.IGNORE_CASE)
-    private val trailing = Regex("""^(.+?)\s+($NUMBER)(?:\s*($unit))?$""", RegexOption.IGNORE_CASE)
+    private val trailing = Regex("""^(.+?)\s+($NUMBER)\s*($unit)$""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): ParsedShoppingText {
         val clean = text.trim()

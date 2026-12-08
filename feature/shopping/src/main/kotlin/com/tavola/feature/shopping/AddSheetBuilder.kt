@@ -71,27 +71,24 @@ internal object AddSheetBuilder {
     }
 
     /** Makes the tiles, saying which of them are already on the list. */
-    private class Tiles(private val languageTag: String, private val items: List<ShoppingItem>) {
+    private class Tiles(private val languageTag: String, items: List<ShoppingItem>) {
         fun of(product: CatalogProduct): AddTile {
             val name = product.name(languageTag).capitalized()
-            return AddTile(product.id, name, product.category, itemIdOf(product.id, name))
+            return AddTile(product.id, name, product.category, itemsByKey[product.id].orEmpty())
         }
 
         fun of(entry: ShoppingHistoryEntry): AddTile {
             val name = nameOf(entry)
-            return AddTile(entry.id, name, entry.category, itemIdOf(entry.id, name))
+            return AddTile(entry.id, name, entry.category, itemsByKey[entry.id].orEmpty())
         }
 
         /** An entry of a product of the catalog is called as the app speaks; any other is called as it was typed. */
         fun nameOf(entry: ShoppingHistoryEntry): String = ShoppingCatalog.byId(entry.id)?.name(languageTag)?.capitalized() ?: entry.name
 
-        // Computed once: the history key of an item is the costly part and every tile of the catalog is compared with every item.
-        private val itemKeys = items.map { item -> item to ShoppingHistory.keyFor(item.name) }
-
-        private fun itemIdOf(key: String, name: String): String? = itemKeys
-            .firstOrNull { (item, itemKey) -> itemKey == key || ShoppingNames.same(item.name, name) }
-            ?.first
-            ?.id
+        // The ids of the items by history key, computed once: it is the same key the tiles have (the id of the catalog product, so
+        // "Tomates" and "tomato" are one), and a lookup keeps rebuilding the sheet cheap however many tiles and items there are.
+        private val itemsByKey: Map<String, List<String>> = items
+            .groupBy({ item -> ShoppingHistory.keyFor(item.name) }, { item -> item.id })
     }
 }
 
